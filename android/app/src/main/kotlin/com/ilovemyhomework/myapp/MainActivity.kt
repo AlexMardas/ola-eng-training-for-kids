@@ -1,4 +1,4 @@
-package com.freebies.homeworkforkidsola
+package com.ilovemyhomework.myapp
 
 import io.flutter.embedding.android.FlutterActivity
 

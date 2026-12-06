@@ -24,7 +24,7 @@ FirebaseOptions get firebaseOptions {
   if (defaultTargetPlatform == TargetPlatform.android) {
     return const FirebaseOptions(
       apiKey: 'AIzaSyAByjn4HgwiA2Nw_gPWAwbicQ5VxXRR71w',
-      appId: '1:248440887261:android:bfd098b0c01401c3dc0834',
+      appId: '1:248440887261:android:cc7e5ca9fabfcd94dc0834',
       messagingSenderId: sender,
       projectId: project,
     );
@@ -51,7 +51,7 @@ class EnglishApp extends StatelessWidget {
   const EnglishApp({super.key});
   @override
   Widget build(BuildContext context) => MaterialApp(
-    title: 'Hello, English!',
+    title: 'I Love My Home Work',
     debugShowCheckedModeBanner: false,
     theme: ThemeData(
       useMaterial3: true,
