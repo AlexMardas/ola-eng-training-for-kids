@@ -63,6 +63,9 @@ flutter:
     - assets/home_saturday.svg
     - assets/home_sunday.svg
     - assets/home_history.svg
+    - assets/web_avatar.svg
+    - assets/web_circle_yellow.svg
+    - assets/web_circle_pink.svg
 
   # The following line ensures that the Material Icons font is
   # included with your application, so that you can use the icons in

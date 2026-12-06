@@ -35,4 +35,28 @@ void main() {
     expect(find.text('SATURDAY  •  10:30–12:00'), findsOneWidget);
     expect(find.text('Past Simple'), findsOneWidget);
   });
+
+  testWidgets('Desktop home shows both lessons and navigation', (tester) async {
+    tester.view.physicalSize = const Size(1200, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    const lesson = {
+      'startTime': '10:30',
+      'endTime': '12:00',
+      'title': 'Past Simple',
+    };
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: DesktopHome(name: 'Vasilisa', saturday: lesson, sunday: lesson),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Hi, Vasilisa!'), findsOneWidget);
+    expect(find.text('SATURDAY  •  10:30–12:00'), findsOneWidget);
+    expect(find.text('SUNDAY  •  10:30–12:00'), findsOneWidget);
+    expect(find.text('Lessons'), findsOneWidget);
+  });
 }

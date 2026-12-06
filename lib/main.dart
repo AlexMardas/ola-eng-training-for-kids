@@ -327,7 +327,9 @@ class _HomeScreenState extends State<HomeScreen> {
     body: SafeArea(
       child: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 600),
+          constraints: BoxConstraints(
+            maxWidth: MediaQuery.sizeOf(context).width >= 900 ? 1400 : 600,
+          ),
           child: FutureBuilder(
             future: _data,
             builder: (context, snapshot) {
@@ -360,6 +362,13 @@ class _HomeScreenState extends State<HomeScreen> {
               final docs = snapshot.data!;
               final name =
                   (docs[0].data()?['displayName'] as String?) ?? 'friend';
+              if (MediaQuery.sizeOf(context).width >= 900) {
+                return DesktopHome(
+                  name: name,
+                  saturday: docs[1].data()!,
+                  sunday: docs[2].data()!,
+                );
+              }
               return SingleChildScrollView(
                 padding: const EdgeInsets.fromLTRB(24, 28, 24, 32),
                 child: Column(
@@ -495,6 +504,401 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               );
             },
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+class DesktopHome extends StatelessWidget {
+  const DesktopHome({
+    super.key,
+    required this.name,
+    required this.saturday,
+    required this.sunday,
+  });
+  final String name;
+  final Map<String, dynamic> saturday;
+  final Map<String, dynamic> sunday;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Container(
+        width: 215,
+        color: Colors.white,
+        padding: const EdgeInsets.fromLTRB(24, 30, 20, 24),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'hello, English!',
+              style: TextStyle(
+                color: blue,
+                fontSize: 20,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 54),
+            const Text(
+              'LEARNING SPACE',
+              style: TextStyle(
+                color: muted,
+                fontSize: 10,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 25),
+            const _WebMenuItem(
+              icon: Icons.home_outlined,
+              label: 'Home',
+              selected: true,
+            ),
+            _WebMenuItem(
+              icon: Icons.menu_book_rounded,
+              label: 'Lessons',
+              onTap: () =>
+                  _comingSoon(context, 'Lesson history is coming soon.'),
+            ),
+            _WebMenuItem(
+              icon: Icons.settings_outlined,
+              label: 'Settings',
+              onTap: () => _comingSoon(context, 'Settings are coming soon.'),
+            ),
+            const Spacer(),
+            _WebMenuItem(
+              icon: Icons.logout_rounded,
+              label: 'Sign out',
+              onTap: () => FirebaseAuth.instance.signOut(),
+            ),
+          ],
+        ),
+      ),
+      Expanded(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(40, 40, 36, 48),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Hi, $name!',
+                          style: const TextStyle(
+                            fontSize: 30,
+                            fontWeight: FontWeight.bold,
+                            color: ink,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        const Text(
+                          'Ready for a little English adventure?',
+                          style: TextStyle(fontSize: 14, color: muted),
+                        ),
+                      ],
+                    ),
+                  ),
+                  SvgPicture.asset(
+                    'assets/web_avatar.svg',
+                    width: 42,
+                    height: 42,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 45),
+              const Text(
+                'YOUR LESSONS THIS WEEK',
+                style: TextStyle(
+                  color: muted,
+                  fontSize: 11,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 16),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    flex: 2,
+                    child: Column(
+                      children: [
+                        _WebLessonCard(
+                          lesson: saturday,
+                          day: 'SATURDAY',
+                          color: const Color(0xffece8ff),
+                        ),
+                        const SizedBox(height: 16),
+                        _WebLessonCard(
+                          lesson: sunday,
+                          day: 'SUNDAY',
+                          color: const Color(0xffddf5ea),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 24),
+                  Expanded(
+                    child: Container(
+                      height: 267,
+                      padding: const EdgeInsets.all(26),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(24),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Your learning',
+                            style: TextStyle(
+                              color: ink,
+                              fontSize: 20,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                          const Text(
+                            'Every little step counts.',
+                            style: TextStyle(color: muted, fontSize: 13),
+                          ),
+                          const SizedBox(height: 24),
+                          FilledButton(
+                            onPressed: () => _comingSoon(
+                              context,
+                              'Lesson history is coming soon.',
+                            ),
+                            style: FilledButton.styleFrom(
+                              backgroundColor: const Color(0xffddf5ea),
+                              foregroundColor: ink,
+                              minimumSize: const Size(double.infinity, 60),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(16),
+                              ),
+                            ),
+                            child: const Text(
+                              'Lessons & rule photos  →',
+                              style: TextStyle(fontSize: 13),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 38),
+              const Text(
+                'Keep exploring',
+                style: TextStyle(
+                  color: ink,
+                  fontSize: 20,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Expanded(
+                    child: _ExploreCard(
+                      title: 'Past lessons',
+                      subtitle: 'Find your rule notes',
+                      color: const Color(0xfffff0bf),
+                      onTap: () => _comingSoon(
+                        context,
+                        'Lesson history is coming soon.',
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 20),
+                  Expanded(
+                    child: _ExploreCard(
+                      title: 'Your language',
+                      subtitle: 'Choose how we explain',
+                      color: const Color(0xffddf5ea),
+                      onTap: () =>
+                          _comingSoon(context, 'Settings are coming soon.'),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    ],
+  );
+}
+
+class _WebMenuItem extends StatelessWidget {
+  const _WebMenuItem({
+    required this.icon,
+    required this.label,
+    this.selected = false,
+    this.onTap,
+  });
+  final IconData icon;
+  final String label;
+  final bool selected;
+  final VoidCallback? onTap;
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 12),
+    child: InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Row(
+          children: [
+            Icon(icon, size: 23, color: selected ? blue : muted),
+            const SizedBox(width: 12),
+            Text(
+              label,
+              style: TextStyle(
+                color: selected ? blue : muted,
+                fontSize: 15,
+                fontWeight: selected ? FontWeight.w600 : FontWeight.normal,
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+class _WebLessonCard extends StatelessWidget {
+  const _WebLessonCard({
+    required this.lesson,
+    required this.day,
+    required this.color,
+  });
+  final Map<String, dynamic> lesson;
+  final String day;
+  final Color color;
+  @override
+  Widget build(BuildContext context) => Container(
+    height: 235,
+    padding: const EdgeInsets.all(30),
+    decoration: BoxDecoration(
+      color: color,
+      borderRadius: BorderRadius.circular(24),
+    ),
+    child: Stack(
+      children: [
+        Positioned(
+          right: 10,
+          top: 0,
+          child: SvgPicture.asset(
+            'assets/web_circle_yellow.svg',
+            width: 106,
+            height: 106,
+          ),
+        ),
+        Positioned(
+          right: 0,
+          top: 92,
+          child: SvgPicture.asset(
+            'assets/web_circle_pink.svg',
+            width: 38,
+            height: 38,
+          ),
+        ),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '$day  •  ${lesson['startTime']}–${lesson['endTime']}',
+              style: const TextStyle(
+                color: blue,
+                fontSize: 12,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 22),
+            Text(
+              lesson['title'] as String,
+              style: const TextStyle(
+                color: ink,
+                fontSize: 30,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 12),
+            const Text(
+              'Warsaw time',
+              style: TextStyle(color: muted, fontSize: 15),
+            ),
+            const Spacer(),
+            SizedBox(
+              width: 235,
+              height: 52,
+              child: FilledButton(
+                onPressed: () => _comingSoon(
+                  context,
+                  'Homework has not been published yet.',
+                ),
+                style: FilledButton.styleFrom(
+                  backgroundColor: blue,
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                ),
+                child: const Text('Open homework  →'),
+              ),
+            ),
+          ],
+        ),
+      ],
+    ),
+  );
+}
+
+class _ExploreCard extends StatelessWidget {
+  const _ExploreCard({
+    required this.title,
+    required this.subtitle,
+    required this.color,
+    required this.onTap,
+  });
+  final String title, subtitle;
+  final Color color;
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) => Material(
+    color: color,
+    borderRadius: BorderRadius.circular(22),
+    child: InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(22),
+      child: SizedBox(
+        height: 150,
+        child: Padding(
+          padding: const EdgeInsets.all(25),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: const TextStyle(
+                  color: ink,
+                  fontSize: 20,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                subtitle,
+                style: const TextStyle(color: muted, fontSize: 13),
+              ),
+            ],
           ),
         ),
       ),
