@@ -1,0 +1,16 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function activeUser() {
+      return request.auth != null &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.isActive == true;
+    }
+    match /users/{userId} {
+      allow get: if activeUser() && request.auth.uid == userId;
+    }
+    match /lessons/{lessonId} {
+      allow get: if activeUser() && lessonId in ['weekly_saturday', 'weekly_sunday'];
+    }
+  }
+}

@@ -1,5 +1,6 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -293,35 +294,297 @@ InputDecoration field(String hint) => InputDecoration(
 class SignedInScreen extends StatelessWidget {
   const SignedInScreen({super.key});
   @override
+  Widget build(BuildContext context) =>
+      HomeScreen(user: FirebaseAuth.instance.currentUser!);
+}
+
+class HomeScreen extends StatefulWidget {
+  const HomeScreen({super.key, required this.user});
+  final User user;
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  late Future<List<DocumentSnapshot<Map<String, dynamic>>>> _data;
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  void _load() {
+    final db = FirebaseFirestore.instance;
+    _data = Future.wait([
+      db.collection('users').doc(widget.user.uid).get(),
+      db.collection('lessons').doc('weekly_saturday').get(),
+      db.collection('lessons').doc('weekly_sunday').get(),
+    ]);
+  }
+
+  @override
   Widget build(BuildContext context) => Scaffold(
-    body: Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text(
-              'Welcome!',
-              style: TextStyle(
-                fontSize: 28,
-                fontWeight: FontWeight.bold,
-                color: ink,
-              ),
-            ),
-            const SizedBox(height: 12),
-            const Text(
-              'You’re signed in. Your learning space is coming soon.',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: muted),
-            ),
-            const SizedBox(height: 24),
-            TextButton(
-              onPressed: () => FirebaseAuth.instance.signOut(),
-              child: const Text('Sign out'),
-            ),
-          ],
+    body: SafeArea(
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 600),
+          child: FutureBuilder(
+            future: _data,
+            builder: (context, snapshot) {
+              if (snapshot.connectionState != ConnectionState.done) {
+                return const Center(child: CircularProgressIndicator());
+              }
+              if (snapshot.hasError ||
+                  !snapshot.hasData ||
+                  snapshot.data!.any((d) => !d.exists)) {
+                return Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Text(
+                        'Could not load your lessons.',
+                        style: TextStyle(color: ink),
+                      ),
+                      TextButton(
+                        onPressed: () => setState(_load),
+                        child: const Text('Try again'),
+                      ),
+                      TextButton(
+                        onPressed: () => FirebaseAuth.instance.signOut(),
+                        child: const Text('Sign out'),
+                      ),
+                    ],
+                  ),
+                );
+              }
+              final docs = snapshot.data!;
+              final name =
+                  (docs[0].data()?['displayName'] as String?) ?? 'friend';
+              return SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(24, 28, 24, 32),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Hi, $name!',
+                                style: const TextStyle(
+                                  fontSize: 27,
+                                  fontWeight: FontWeight.bold,
+                                  color: ink,
+                                ),
+                              ),
+                              const SizedBox(height: 5),
+                              const Text(
+                                'Ready for a little English adventure?',
+                                style: TextStyle(fontSize: 13, color: muted),
+                              ),
+                            ],
+                          ),
+                        ),
+                        PopupMenuButton<String>(
+                          tooltip: 'Account',
+                          onSelected: (v) {
+                            if (v == 'signout') FirebaseAuth.instance.signOut();
+                          },
+                          itemBuilder: (context) => [
+                            const PopupMenuItem(
+                              value: 'signout',
+                              child: Text('Sign out'),
+                            ),
+                          ],
+                          child: SizedBox(
+                            width: 54,
+                            height: 54,
+                            child: Stack(
+                              alignment: Alignment.center,
+                              children: [
+                                SvgPicture.asset(
+                                  'assets/home_avatar.svg',
+                                  width: 54,
+                                  height: 54,
+                                ),
+                                Text(
+                                  name.isEmpty ? '?' : name[0].toUpperCase(),
+                                  style: const TextStyle(
+                                    color: ink,
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 20,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 33),
+                    const Text(
+                      'YOUR LESSONS THIS WEEK',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.bold,
+                        color: muted,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    LessonCard(
+                      lesson: docs[1].data()!,
+                      color: const Color(0xffece8ff),
+                      decorationAsset: 'assets/home_saturday.svg',
+                    ),
+                    const SizedBox(height: 15),
+                    LessonCard(
+                      lesson: docs[2].data()!,
+                      color: const Color(0xffddf5ea),
+                      decorationAsset: 'assets/home_sunday.svg',
+                    ),
+                    const SizedBox(height: 30),
+                    Material(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(20),
+                      child: ListTile(
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 18,
+                          vertical: 8,
+                        ),
+                        leading: SizedBox(
+                          width: 50,
+                          height: 50,
+                          child: Stack(
+                            alignment: Alignment.center,
+                            children: [
+                              SvgPicture.asset(
+                                'assets/home_history.svg',
+                                width: 50,
+                                height: 50,
+                              ),
+                              const Icon(
+                                Icons.menu_book_outlined,
+                                color: ink,
+                                size: 20,
+                              ),
+                            ],
+                          ),
+                        ),
+                        title: const Text(
+                          'Lesson history',
+                          style: TextStyle(
+                            color: ink,
+                            fontSize: 17,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        subtitle: const Text(
+                          'Past homework & rule photos',
+                          style: TextStyle(color: muted, fontSize: 12),
+                        ),
+                        trailing: const Icon(Icons.arrow_forward, color: blue),
+                        onTap: () => _comingSoon(
+                          context,
+                          'Lesson history is coming soon.',
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
         ),
       ),
     ),
   );
+}
+
+void _comingSoon(BuildContext context, String message) =>
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
+
+class LessonCard extends StatelessWidget {
+  const LessonCard({
+    super.key,
+    required this.lesson,
+    required this.color,
+    required this.decorationAsset,
+  });
+  final Map<String, dynamic> lesson;
+  final Color color;
+  final String decorationAsset;
+  @override
+  Widget build(BuildContext context) {
+    final weekday = lesson['weekday'] == 6 ? 'SATURDAY' : 'SUNDAY';
+    return Container(
+      padding: const EdgeInsets.all(22),
+      decoration: BoxDecoration(
+        color: color,
+        borderRadius: BorderRadius.circular(24),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '$weekday  •  ${lesson['startTime']}–${lesson['endTime']}',
+                      style: const TextStyle(
+                        color: blue,
+                        fontSize: 11,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    Text(
+                      lesson['title'] as String,
+                      style: const TextStyle(
+                        color: ink,
+                        fontSize: 22,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              SvgPicture.asset(decorationAsset, width: 43, height: 43),
+            ],
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            'Warsaw time',
+            style: TextStyle(color: muted, fontSize: 13),
+          ),
+          const SizedBox(height: 19),
+          SizedBox(
+            width: 181,
+            height: 43,
+            child: FilledButton(
+              onPressed: () =>
+                  _comingSoon(context, 'Homework has not been published yet.'),
+              style: FilledButton.styleFrom(
+                backgroundColor: Colors.white,
+                foregroundColor: ink,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+              ),
+              child: const Text(
+                'Homework   →',
+                style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
