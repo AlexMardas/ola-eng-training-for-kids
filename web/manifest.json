@@ -3,9 +3,9 @@
     "short_name": "I Love My Home Work",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#9E82F2",
+    "theme_color": "#9E82F2",
+    "description": "A friendly English homework app.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

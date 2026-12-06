@@ -611,7 +611,7 @@ class DesktopHome extends StatelessWidget {
                   ),
                 ],
               ),
-              const SizedBox(height: 45),
+              const SizedBox(height: 28),
               const Text(
                 'YOUR LESSONS THIS WEEK',
                 style: TextStyle(
@@ -625,104 +625,18 @@ class DesktopHome extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Expanded(
-                    flex: 2,
-                    child: Column(
-                      children: [
-                        _WebLessonCard(
-                          lesson: saturday,
-                          day: 'SATURDAY',
-                          color: const Color(0xffece8ff),
-                        ),
-                        const SizedBox(height: 16),
-                        _WebLessonCard(
-                          lesson: sunday,
-                          day: 'SUNDAY',
-                          color: const Color(0xffddf5ea),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 24),
-                  Expanded(
-                    child: Container(
-                      height: 267,
-                      padding: const EdgeInsets.all(26),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(24),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'Your learning',
-                            style: TextStyle(
-                              color: ink,
-                              fontSize: 20,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                          const SizedBox(height: 16),
-                          const Text(
-                            'Every little step counts.',
-                            style: TextStyle(color: muted, fontSize: 13),
-                          ),
-                          const SizedBox(height: 24),
-                          FilledButton(
-                            onPressed: () => _comingSoon(
-                              context,
-                              'Lesson history is coming soon.',
-                            ),
-                            style: FilledButton.styleFrom(
-                              backgroundColor: const Color(0xffddf5ea),
-                              foregroundColor: ink,
-                              minimumSize: const Size(double.infinity, 60),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(16),
-                              ),
-                            ),
-                            child: const Text(
-                              'Lessons & rule photos  →',
-                              style: TextStyle(fontSize: 13),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 38),
-              const Text(
-                'Keep exploring',
-                style: TextStyle(
-                  color: ink,
-                  fontSize: 20,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              const SizedBox(height: 16),
-              Row(
-                children: [
-                  Expanded(
-                    child: _ExploreCard(
-                      title: 'Past lessons',
-                      subtitle: 'Find your rule notes',
-                      color: const Color(0xfffff0bf),
-                      onTap: () => _comingSoon(
-                        context,
-                        'Lesson history is coming soon.',
-                      ),
+                    child: _WebLessonCard(
+                      lesson: saturday,
+                      day: 'SATURDAY',
+                      color: const Color(0xffece8ff),
                     ),
                   ),
                   const SizedBox(width: 20),
                   Expanded(
-                    child: _ExploreCard(
-                      title: 'Your language',
-                      subtitle: 'Choose how we explain',
+                    child: _WebLessonCard(
+                      lesson: sunday,
+                      day: 'SUNDAY',
                       color: const Color(0xffddf5ea),
-                      onTap: () =>
-                          _comingSoon(context, 'Settings are coming soon.'),
                     ),
                   ),
                 ],
@@ -785,7 +699,7 @@ class _WebLessonCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     height: 235,
-    padding: const EdgeInsets.all(30),
+    padding: const EdgeInsets.all(24),
     decoration: BoxDecoration(
       color: color,
       borderRadius: BorderRadius.circular(24),
@@ -837,8 +751,8 @@ class _WebLessonCard extends StatelessWidget {
             ),
             const Spacer(),
             SizedBox(
-              width: 235,
-              height: 52,
+              width: 210,
+              height: 48,
               child: FilledButton(
                 onPressed: () => _comingSoon(
                   context,
@@ -857,51 +771,6 @@ class _WebLessonCard extends StatelessWidget {
           ],
         ),
       ],
-    ),
-  );
-}
-
-class _ExploreCard extends StatelessWidget {
-  const _ExploreCard({
-    required this.title,
-    required this.subtitle,
-    required this.color,
-    required this.onTap,
-  });
-  final String title, subtitle;
-  final Color color;
-  final VoidCallback onTap;
-  @override
-  Widget build(BuildContext context) => Material(
-    color: color,
-    borderRadius: BorderRadius.circular(22),
-    child: InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(22),
-      child: SizedBox(
-        height: 150,
-        child: Padding(
-          padding: const EdgeInsets.all(25),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                style: const TextStyle(
-                  color: ink,
-                  fontSize: 20,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              const SizedBox(height: 12),
-              Text(
-                subtitle,
-                style: const TextStyle(color: muted, fontSize: 13),
-              ),
-            ],
-          ),
-        ),
-      ),
     ),
   );
 }
