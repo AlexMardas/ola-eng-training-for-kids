@@ -1038,7 +1038,7 @@ class _WebLessonCard extends StatelessWidget {
                     borderRadius: BorderRadius.circular(16),
                   ),
                 ),
-                child: const Text('Open homework  →'),
+                child: const Text('View materials  →'),
               ),
             ),
           ],
@@ -1057,15 +1057,28 @@ void _openLessonImages(
   String lessonId,
   Map<String, dynamic> lesson,
   bool isTeacher,
-) => Navigator.of(context).push(
-  MaterialPageRoute<void>(
-    builder: (_) => LessonImagesScreen(
-      lessonId: lessonId,
-      title: lesson['title'] as String,
-      isTeacher: isTeacher,
-    ),
-  ),
-);
+) {
+  final screen = LessonImagesScreen(
+    lessonId: lessonId,
+    title: lesson['title'] as String,
+    isTeacher: isTeacher,
+  );
+  if (kIsWeb && MediaQuery.sizeOf(context).width >= 900) {
+    showDialog<void>(
+      context: context,
+      builder: (context) => Dialog(
+        clipBehavior: Clip.antiAlias,
+        child: SizedBox(
+          width: 850,
+          height: MediaQuery.sizeOf(context).height * .8,
+          child: screen,
+        ),
+      ),
+    );
+  } else {
+    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => screen));
+  }
+}
 
 class LessonCard extends StatelessWidget {
   const LessonCard({
@@ -1143,7 +1156,7 @@ class LessonCard extends StatelessWidget {
                 ),
               ),
               child: const Text(
-                'Homework   →',
+                'View materials   →',
                 style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
               ),
             ),

@@ -4,12 +4,23 @@ const {onCall, HttpsError} = require('firebase-functions/v2/https');
 const {initializeApp} = require('firebase-admin/app');
 const {getAuth} = require('firebase-admin/auth');
 const {getFirestore} = require('firebase-admin/firestore');
+const {onObjectFinalized, onObjectDeleted} = require('firebase-functions/v2/storage');
+const {FieldValue} = require('firebase-admin/firestore');
 
 initializeApp();
 const ADMIN_UID = 'pDQHLHfUCIMtAbI7X226Yatu7tI3';
 const REGION = 'europe-central2';
 const auth = getAuth();
 const db = getFirestore();
+
+async function notifyMaterialChange(event) {
+  const match = /^lesson_images\/(weekly_saturday|weekly_sunday)\/[0-4]$/.exec(event.data.name || '');
+  if (!match) return;
+  await db.collection('lesson_materials').doc(match[1]).set({updatedAt: FieldValue.serverTimestamp()}, {merge: true});
+}
+const storageOptions = {region: REGION, bucket: 'ola-eng-kids-2026.firebasestorage.app', maxInstances: 3, retry: true};
+exports.lessonImageAdded = onObjectFinalized(storageOptions, notifyMaterialChange);
+exports.lessonImageRemoved = onObjectDeleted(storageOptions, notifyMaterialChange);
 
 function authorize(request) {
   if (!request.auth || request.auth.uid !== ADMIN_UID) {

@@ -1,5 +1,7 @@
 import 'dart:typed_data';
+import 'dart:async';
 
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:material_ui/material_ui.dart';
@@ -26,6 +28,8 @@ class _LessonImagesScreenState extends State<LessonImagesScreen> {
   bool loading = true;
   bool busy = false;
   String? error;
+  StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _changes;
+  int _loadVersion = 0;
 
   Reference _slot(int index) =>
       storage.ref('lesson_images/${widget.lessonId}/$index');
@@ -33,10 +37,31 @@ class _LessonImagesScreenState extends State<LessonImagesScreen> {
   @override
   void initState() {
     super.initState();
-    _load();
+    _changes = FirebaseFirestore.instance
+        .collection('lesson_materials')
+        .doc(widget.lessonId)
+        .snapshots()
+        .listen(
+          (_) => _load(),
+          onError: (_) {
+            if (mounted) {
+              setState(() {
+                error = 'Could not receive updates. Check your connection.';
+                loading = false;
+              });
+            }
+          },
+        );
+  }
+
+  @override
+  void dispose() {
+    _changes?.cancel();
+    super.dispose();
   }
 
   Future<void> _load() async {
+    final version = ++_loadVersion;
     try {
       final found = <Reference>[];
       for (var i = 0; i < 5; i++) {
@@ -48,7 +73,7 @@ class _LessonImagesScreenState extends State<LessonImagesScreen> {
           if (e.code != 'object-not-found') rethrow;
         }
       }
-      if (mounted) {
+      if (mounted && version == _loadVersion) {
         setState(() {
           images = found;
           error = null;
@@ -56,7 +81,7 @@ class _LessonImagesScreenState extends State<LessonImagesScreen> {
         });
       }
     } catch (_) {
-      if (mounted) {
+      if (mounted && version == _loadVersion) {
         setState(() {
           error = 'Could not load images. Check your connection and try again.';
           loading = false;
@@ -198,7 +223,7 @@ class _LessonImagesScreenState extends State<LessonImagesScreen> {
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 12),
                 child: _ImageCard(
-                  key: ValueKey(image.fullPath),
+                  key: ValueKey('${image.fullPath}:$_loadVersion'),
                   reference: image,
                   canDelete: widget.isTeacher && !busy,
                   onDelete: () => _delete(image),
@@ -254,6 +279,32 @@ class _ImageCard extends StatelessWidget {
                       onPressed: onDelete,
                       tooltip: 'Remove image',
                       icon: const Icon(Icons.delete_outline),
+                    ),
+                  if (bytes != null)
+                    IconButton(
+                      tooltip: 'Download original',
+                      icon: const Icon(Icons.download_outlined),
+                      onPressed: () async {
+                        try {
+                          await FilePicker.saveFile(
+                            fileName:
+                                metadata.customMetadata?['originalName'] ??
+                                'image',
+                            mimeType:
+                                metadata.contentType ??
+                                'application/octet-stream',
+                            bytes: bytes,
+                          );
+                        } catch (_) {
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text('Could not download the image.'),
+                              ),
+                            );
+                          }
+                        }
+                      },
                     ),
                 ],
               ),
