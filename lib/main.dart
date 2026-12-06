@@ -2,8 +2,16 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
+
+import 'signin_strings.dart';
+import 'admin_users.dart';
+import 'lesson_images.dart';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'dart:async';
 
 const ink = Color(0xff253356),
     muted = Color(0xff73809b),
@@ -18,6 +26,7 @@ FirebaseOptions get firebaseOptions {
       appId: '1:248440887261:web:f35ff601e0846e3fdc0834',
       messagingSenderId: sender,
       projectId: project,
+      storageBucket: 'ola-eng-kids-2026.firebasestorage.app',
       authDomain: 'ola-eng-kids-2026.firebaseapp.com',
     );
   }
@@ -27,6 +36,7 @@ FirebaseOptions get firebaseOptions {
       appId: '1:248440887261:android:cc7e5ca9fabfcd94dc0834',
       messagingSenderId: sender,
       projectId: project,
+      storageBucket: 'ola-eng-kids-2026.firebasestorage.app',
     );
   }
   if (defaultTargetPlatform == TargetPlatform.iOS) {
@@ -35,6 +45,7 @@ FirebaseOptions get firebaseOptions {
       appId: '1:248440887261:ios:d44103f46c1451f6dc0834',
       messagingSenderId: sender,
       projectId: project,
+      storageBucket: 'ola-eng-kids-2026.firebasestorage.app',
       iosBundleId: 'com.freebies.homeworkforkidsola',
     );
   }
@@ -47,23 +58,251 @@ Future<void> main() async {
   runApp(const EnglishApp());
 }
 
-class EnglishApp extends StatelessWidget {
+class EnglishApp extends StatefulWidget {
   const EnglishApp({super.key});
   @override
-  Widget build(BuildContext context) => MaterialApp(
-    title: 'I Love My Home Work',
-    debugShowCheckedModeBanner: false,
-    theme: ThemeData(
-      useMaterial3: true,
-      colorScheme: ColorScheme.fromSeed(seedColor: blue),
-      scaffoldBackgroundColor: bg,
-    ),
-    home: StreamBuilder<User?>(
-      stream: FirebaseAuth.instance.authStateChanges(),
-      builder: (context, snapshot) =>
-          snapshot.data == null ? const SignInScreen() : const SignedInScreen(),
+  State<EnglishApp> createState() => _EnglishAppState();
+}
+
+class _EnglishAppState extends State<EnglishApp> {
+  String? _language;
+  StreamSubscription<User?>? _authSubscription;
+  int _languageRevision = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _restoreLanguage();
+    _authSubscription = FirebaseAuth.instance.authStateChanges().listen((
+      user,
+    ) async {
+      if (user == null) return;
+      final revision = _languageRevision;
+      try {
+        final doc = await FirebaseFirestore.instance
+            .collection('users')
+            .doc(user.uid)
+            .collection('settings')
+            .doc('preferences')
+            .get();
+        final code = doc.data()?['language'];
+        if (mounted &&
+            revision == _languageRevision &&
+            FirebaseAuth.instance.currentUser?.uid == user.uid &&
+            code is String &&
+            supportedLanguages.containsKey(code)) {
+          _languageRevision++;
+          setState(() => _language = code);
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.setString('language', code);
+        }
+      } on FirebaseException catch (_) {
+        // Keep the locally saved language when the account setting is unavailable.
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _authSubscription?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _restoreLanguage() async {
+    final revision = _languageRevision;
+    final prefs = await SharedPreferences.getInstance();
+    final saved = prefs.getString('language');
+    if (mounted &&
+        revision == _languageRevision &&
+        saved != null &&
+        supportedLanguages.containsKey(saved)) {
+      setState(() => _language = saved);
+    }
+  }
+
+  Future<void> _setLanguage(String code) async {
+    _languageRevision++;
+    setState(() => _language = code);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('language', code);
+    final user = FirebaseAuth.instance.currentUser;
+    if (user != null) {
+      await FirebaseFirestore.instance
+          .collection('users')
+          .doc(user.uid)
+          .collection('settings')
+          .doc('preferences')
+          .set({'language': code}, SetOptions(merge: true));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => LanguageScope(
+    setLanguage: _setLanguage,
+    child: MaterialApp(
+      title: 'I Love My Home Work',
+      locale: _language == null ? null : Locale(_language!),
+      debugShowCheckedModeBanner: false,
+      supportedLocales: const [
+        Locale('en'),
+        Locale('pl'),
+        Locale('ru'),
+        Locale('uk'),
+      ],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      theme: ThemeData(
+        useMaterial3: true,
+        colorScheme: ColorScheme.fromSeed(seedColor: blue),
+        scaffoldBackgroundColor: bg,
+      ),
+      home: StreamBuilder<User?>(
+        stream: FirebaseAuth.instance.authStateChanges(),
+        builder: (context, snapshot) => snapshot.data == null
+            ? const SignInScreen()
+            : const SignedInScreen(),
+      ),
     ),
   );
+}
+
+const supportedLanguages = {
+  'en': 'English',
+  'pl': 'Polski',
+  'uk': 'Українська',
+  'ru': 'Русский',
+};
+
+const _settingsTranslations = {
+  'en': {
+    'title': 'Settings',
+    'language': 'Language',
+    'description': 'Choose the language for the app.',
+    'error': 'Language saved on this device, but could not be saved to your account.',
+  },
+  'pl': {
+    'title': 'Ustawienia',
+    'language': 'Język',
+    'description': 'Wybierz język aplikacji.',
+    'error': 'Język zapisano na tym urządzeniu, ale nie udało się zapisać go na koncie.',
+  },
+  'uk': {
+    'title': 'Налаштування',
+    'language': 'Мова',
+    'description': 'Обери мову застосунку.',
+    'error': 'Мову збережено на цьому пристрої, але не вдалося зберегти її в обліковому записі.',
+  },
+  'ru': {
+    'title': 'Настройки',
+    'language': 'Язык',
+    'description': 'Выбери язык приложения.',
+    'error':
+        'Язык сохранён на устройстве, но не удалось сохранить его в аккаунте.',
+  },
+};
+
+String settingsText(BuildContext context, String key) =>
+    (_settingsTranslations[Localizations.localeOf(context).languageCode] ??
+    _settingsTranslations['en']!)[key]!;
+
+void _openSettings(BuildContext context) =>
+    Navigator.of(context)
+        .push(MaterialPageRoute<void>(builder: (_) => const SettingsScreen()));
+
+class SettingsScreen extends StatelessWidget {
+  const SettingsScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final selected = Localizations.localeOf(context).languageCode;
+    return Scaffold(
+      appBar: AppBar(title: Text(settingsText(context, 'title'))),
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 600),
+          child: ListView(
+            padding: const EdgeInsets.all(24),
+            children: [
+              Text(
+                settingsText(context, 'language'),
+                style: const TextStyle(
+                  fontSize: 24,
+                  fontWeight: FontWeight.bold,
+                  color: ink,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                settingsText(context, 'description'),
+                style: const TextStyle(color: muted),
+              ),
+              const SizedBox(height: 24),
+              StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+                stream: FirebaseFirestore.instance
+                    .collection('languages')
+                    .snapshots(),
+                builder: (context, snapshot) {
+                  final names = Map<String, String>.of(supportedLanguages);
+                  for (final doc in snapshot.data?.docs ?? []) {
+                    final name = doc.data()['name'];
+                    if (names.containsKey(doc.id) &&
+                        name is String &&
+                        name.isNotEmpty) {
+                      names[doc.id] = name;
+                    }
+                  }
+                  return Material(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(20),
+                    child: Column(
+                      children: names.entries
+                          .map(
+                            (entry) => ListTile(
+                              title: Text(entry.value),
+                              trailing: selected == entry.key
+                                  ? const Icon(Icons.check_circle, color: blue)
+                                  : null,
+                              onTap: () async {
+                                try {
+                                  await LanguageScope.of(context)
+                                      .setLanguage(entry.key);
+                                } catch (_) {
+                                  if (context.mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text(
+                                          settingsText(context, 'error'),
+                                        ),
+                                      ),
+                                    );
+                                  }
+                                }
+                              },
+                            ),
+                          )
+                          .toList(),
+                    ),
+                  );
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class LanguageScope extends InheritedWidget {
+  const LanguageScope({
+    super.key,
+    required this.setLanguage,
+    required super.child,
+  });
+  final Future<void> Function(String) setLanguage;
+  static LanguageScope of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<LanguageScope>()!;
+  @override
+  bool updateShouldNotify(LanguageScope oldWidget) => false;
 }
 
 class SignInScreen extends StatefulWidget {
@@ -77,7 +316,7 @@ class _SignInScreenState extends State<SignInScreen> {
   final _login = TextEditingController();
   final _password = TextEditingController();
   bool _busy = false;
-  String? _error;
+  String? _errorCode;
   @override
   void dispose() {
     _login.dispose();
@@ -89,7 +328,7 @@ class _SignInScreenState extends State<SignInScreen> {
     if (_busy || !_form.currentState!.validate()) return;
     setState(() {
       _busy = true;
-      _error = null;
+      _errorCode = null;
     });
     try {
       await FirebaseAuth.instance.signInWithEmailAndPassword(
@@ -98,11 +337,7 @@ class _SignInScreenState extends State<SignInScreen> {
       );
     } on FirebaseAuthException catch (e) {
       if (mounted) {
-        setState(
-          () => _error = e.code == 'network-request-failed'
-              ? 'Check your connection and try again.'
-              : 'Login or password is incorrect. Please try again.',
-        );
+        setState(() => _errorCode = e.code);
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -110,173 +345,181 @@ class _SignInScreenState extends State<SignInScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    body: Center(
-      child: SingleChildScrollView(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 390),
-          child: Stack(
-            clipBehavior: Clip.hardEdge,
-            children: [
-              Positioned(
-                right: -25,
-                top: 74,
-                child: SvgPicture.asset(
-                  'assets/signin_circle_lilac.svg',
-                  width: 130,
-                  height: 130,
+  Widget build(BuildContext context) {
+    final strings = SignInStrings.forLocale(Localizations.localeOf(context));
+    return Scaffold(
+      body: Center(
+        child: SingleChildScrollView(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 390),
+            child: Stack(
+              clipBehavior: Clip.hardEdge,
+              children: [
+                Positioned(
+                  right: -25,
+                  top: 74,
+                  child: SvgPicture.asset(
+                    'assets/signin_circle_lilac.svg',
+                    width: 130,
+                    height: 130,
+                  ),
                 ),
-              ),
-              Positioned(
-                left: -40,
-                top: 240,
-                child: SvgPicture.asset(
-                  'assets/signin_circle_yellow.svg',
-                  width: 100,
-                  height: 100,
+                Positioned(
+                  left: -40,
+                  top: 240,
+                  child: SvgPicture.asset(
+                    'assets/signin_circle_yellow.svg',
+                    width: 100,
+                    height: 100,
+                  ),
                 ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(22, 120, 22, 80),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Padding(
-                      padding: EdgeInsets.only(left: 6),
-                      child: Text(
-                        'hello,\nEnglish!',
-                        style: TextStyle(
-                          fontSize: 40,
-                          height: 1.15,
-                          fontWeight: FontWeight.w700,
-                          color: ink,
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(22, 120, 22, 80),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.only(left: 6),
+                        child: Text(
+                          strings.hello,
+                          style: const TextStyle(
+                            fontSize: 40,
+                            height: 1.15,
+                            fontWeight: FontWeight.w700,
+                            color: ink,
+                          ),
                         ),
                       ),
-                    ),
-                    const SizedBox(height: 15),
-                    const Padding(
-                      padding: EdgeInsets.only(left: 8),
-                      child: Text(
-                        'Little lessons. Big adventures.',
-                        style: TextStyle(fontSize: 15, color: muted),
+                      const SizedBox(height: 15),
+                      Padding(
+                        padding: const EdgeInsets.only(left: 8),
+                        child: Text(
+                          strings.tagline,
+                          style: const TextStyle(fontSize: 15, color: muted),
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 58),
-                    Container(
-                      padding: const EdgeInsets.fromLTRB(24, 28, 24, 34),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(28),
-                      ),
-                      child: Form(
-                        key: _form,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text(
-                              'Welcome back',
-                              style: TextStyle(
-                                fontSize: 24,
-                                fontWeight: FontWeight.w700,
-                                color: ink,
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            const Text(
-                              'Let’s learn something new today.',
-                              style: TextStyle(fontSize: 13, color: muted),
-                            ),
-                            const SizedBox(height: 32),
-                            const Text(
-                              'LOGIN',
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
-                                color: muted,
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            TextFormField(
-                              controller: _login,
-                              keyboardType: TextInputType.emailAddress,
-                              autofillHints: const [AutofillHints.username],
-                              textInputAction: TextInputAction.next,
-                              decoration: field('Your login'),
-                              validator: (v) => v == null || v.trim().isEmpty
-                                  ? 'Enter your login'
-                                  : null,
-                            ),
-                            const SizedBox(height: 22),
-                            const Text(
-                              'PASSWORD',
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
-                                color: muted,
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            TextFormField(
-                              controller: _password,
-                              obscureText: true,
-                              autofillHints: const [AutofillHints.password],
-                              onFieldSubmitted: (_) => _signIn(),
-                              decoration: field('Your password'),
-                              validator: (v) => v == null || v.isEmpty
-                                  ? 'Enter your password'
-                                  : null,
-                            ),
-                            if (_error != null) ...[
-                              const SizedBox(height: 12),
+                      const SizedBox(height: 58),
+                      Container(
+                        padding: const EdgeInsets.fromLTRB(24, 28, 24, 34),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(28),
+                        ),
+                        child: Form(
+                          key: _form,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
                               Text(
-                                _error!,
+                                strings.welcome,
                                 style: const TextStyle(
-                                  color: Colors.redAccent,
+                                  fontSize: 24,
+                                  fontWeight: FontWeight.w700,
+                                  color: ink,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                strings.subtitle,
+                                style: const TextStyle(
                                   fontSize: 13,
+                                  color: muted,
+                                ),
+                              ),
+                              const SizedBox(height: 32),
+                              Text(
+                                strings.login,
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: muted,
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              TextFormField(
+                                controller: _login,
+                                keyboardType: TextInputType.emailAddress,
+                                autofillHints: const [AutofillHints.username],
+                                textInputAction: TextInputAction.next,
+                                decoration: field(strings.loginHint),
+                                validator: (v) => v == null || v.trim().isEmpty
+                                    ? strings.loginRequired
+                                    : null,
+                              ),
+                              const SizedBox(height: 22),
+                              Text(
+                                strings.password,
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: muted,
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              TextFormField(
+                                controller: _password,
+                                obscureText: true,
+                                autofillHints: const [AutofillHints.password],
+                                onFieldSubmitted: (_) => _signIn(),
+                                decoration: field(strings.passwordHint),
+                                validator: (v) => v == null || v.isEmpty
+                                    ? strings.passwordRequired
+                                    : null,
+                              ),
+                              if (_errorCode != null) ...[
+                                const SizedBox(height: 12),
+                                Text(
+                                  _errorCode == 'network-request-failed'
+                                      ? strings.networkError
+                                      : strings.authError,
+                                  style: const TextStyle(
+                                    color: Colors.redAccent,
+                                    fontSize: 13,
+                                  ),
+                                ),
+                              ],
+                              const SizedBox(height: 30),
+                              SizedBox(
+                                width: double.infinity,
+                                height: 52,
+                                child: FilledButton(
+                                  onPressed: _busy ? null : _signIn,
+                                  style: FilledButton.styleFrom(
+                                    backgroundColor: blue,
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(16),
+                                    ),
+                                  ),
+                                  child: _busy
+                                      ? const SizedBox(
+                                          width: 20,
+                                          height: 20,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                          ),
+                                        )
+                                      : Text(
+                                          strings.go,
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
                                 ),
                               ),
                             ],
-                            const SizedBox(height: 30),
-                            SizedBox(
-                              width: double.infinity,
-                              height: 52,
-                              child: FilledButton(
-                                onPressed: _busy ? null : _signIn,
-                                style: FilledButton.styleFrom(
-                                  backgroundColor: blue,
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(16),
-                                  ),
-                                ),
-                                child: _busy
-                                    ? const SizedBox(
-                                        width: 20,
-                                        height: 20,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2,
-                                        ),
-                                      )
-                                    : const Text(
-                                        'Let’s go  →',
-                                        style: TextStyle(
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                              ),
-                            ),
-                          ],
+                          ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 InputDecoration field(String hint) => InputDecoration(
@@ -365,6 +608,7 @@ class _HomeScreenState extends State<HomeScreen> {
               if (MediaQuery.sizeOf(context).width >= 900) {
                 return DesktopHome(
                   name: name,
+                  isTeacher: docs[0].data()?['role'] == 'teacher',
                   saturday: docs[1].data()!,
                   sunday: docs[2].data()!,
                 );
@@ -400,8 +644,13 @@ class _HomeScreenState extends State<HomeScreen> {
                           tooltip: 'Account',
                           onSelected: (v) {
                             if (v == 'signout') FirebaseAuth.instance.signOut();
+                            if (v == 'settings') _openSettings(context);
                           },
                           itemBuilder: (context) => [
+                            PopupMenuItem(
+                              value: 'settings',
+                              child: Text(settingsText(context, 'title')),
+                            ),
                             const PopupMenuItem(
                               value: 'signout',
                               child: Text('Sign out'),
@@ -444,12 +693,16 @@ class _HomeScreenState extends State<HomeScreen> {
                     const SizedBox(height: 16),
                     LessonCard(
                       lesson: docs[1].data()!,
+                      lessonId: 'weekly_saturday',
+                      isTeacher: docs[0].data()?['role'] == 'teacher',
                       color: const Color(0xffece8ff),
                       decorationAsset: 'assets/home_saturday.svg',
                     ),
                     const SizedBox(height: 15),
                     LessonCard(
                       lesson: docs[2].data()!,
+                      lessonId: 'weekly_sunday',
+                      isTeacher: docs[0].data()?['role'] == 'teacher',
                       color: const Color(0xffddf5ea),
                       decorationAsset: 'assets/home_sunday.svg',
                     ),
@@ -515,10 +768,12 @@ class DesktopHome extends StatelessWidget {
   const DesktopHome({
     super.key,
     required this.name,
+    required this.isTeacher,
     required this.saturday,
     required this.sunday,
   });
   final String name;
+  final bool isTeacher;
   final Map<String, dynamic> saturday;
   final Map<String, dynamic> sunday;
 
@@ -564,9 +819,21 @@ class DesktopHome extends StatelessWidget {
             ),
             _WebMenuItem(
               icon: Icons.settings_outlined,
-              label: 'Settings',
-              onTap: () => _comingSoon(context, 'Settings are coming soon.'),
+              label: settingsText(context, 'title'),
+              onTap: () => _openSettings(context),
             ),
+            if (kIsWeb &&
+                FirebaseAuth.instance.currentUser?.uid ==
+                    'pDQHLHfUCIMtAbI7X226Yatu7tI3')
+              _WebMenuItem(
+                icon: Icons.people_outline,
+                label: 'Users',
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const AdminUsersScreen(),
+                  ),
+                ),
+              ),
             const Spacer(),
             _WebMenuItem(
               icon: Icons.logout_rounded,
@@ -627,6 +894,8 @@ class DesktopHome extends StatelessWidget {
                   Expanded(
                     child: _WebLessonCard(
                       lesson: saturday,
+                      lessonId: 'weekly_saturday',
+                      isTeacher: isTeacher,
                       day: 'SATURDAY',
                       color: const Color(0xffece8ff),
                     ),
@@ -635,6 +904,8 @@ class DesktopHome extends StatelessWidget {
                   Expanded(
                     child: _WebLessonCard(
                       lesson: sunday,
+                      lessonId: 'weekly_sunday',
+                      isTeacher: isTeacher,
                       day: 'SUNDAY',
                       color: const Color(0xffddf5ea),
                     ),
@@ -690,10 +961,14 @@ class _WebMenuItem extends StatelessWidget {
 class _WebLessonCard extends StatelessWidget {
   const _WebLessonCard({
     required this.lesson,
+    required this.lessonId,
+    required this.isTeacher,
     required this.day,
     required this.color,
   });
   final Map<String, dynamic> lesson;
+  final String lessonId;
+  final bool isTeacher;
   final String day;
   final Color color;
   @override
@@ -754,10 +1029,8 @@ class _WebLessonCard extends StatelessWidget {
               width: 210,
               height: 48,
               child: FilledButton(
-                onPressed: () => _comingSoon(
-                  context,
-                  'Homework has not been published yet.',
-                ),
+                onPressed: () =>
+                    _openLessonImages(context, lessonId, lesson, isTeacher),
                 style: FilledButton.styleFrom(
                   backgroundColor: blue,
                   foregroundColor: Colors.white,
@@ -779,14 +1052,33 @@ void _comingSoon(BuildContext context, String message) =>
     ScaffoldMessenger.of(context)
         .showSnackBar(SnackBar(content: Text(message)));
 
+void _openLessonImages(
+  BuildContext context,
+  String lessonId,
+  Map<String, dynamic> lesson,
+  bool isTeacher,
+) => Navigator.of(context).push(
+  MaterialPageRoute<void>(
+    builder: (_) => LessonImagesScreen(
+      lessonId: lessonId,
+      title: lesson['title'] as String,
+      isTeacher: isTeacher,
+    ),
+  ),
+);
+
 class LessonCard extends StatelessWidget {
   const LessonCard({
     super.key,
     required this.lesson,
+    required this.lessonId,
+    required this.isTeacher,
     required this.color,
     required this.decorationAsset,
   });
   final Map<String, dynamic> lesson;
+  final String lessonId;
+  final bool isTeacher;
   final Color color;
   final String decorationAsset;
   @override
@@ -842,7 +1134,7 @@ class LessonCard extends StatelessWidget {
             height: 43,
             child: FilledButton(
               onPressed: () =>
-                  _comingSoon(context, 'Homework has not been published yet.'),
+                  _openLessonImages(context, lessonId, lesson, isTeacher),
               style: FilledButton.styleFrom(
                 backgroundColor: Colors.white,
                 foregroundColor: ink,

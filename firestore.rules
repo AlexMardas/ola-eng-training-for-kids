@@ -8,6 +8,15 @@ service cloud.firestore {
     }
     match /users/{userId} {
       allow get: if activeUser() && request.auth.uid == userId;
+      match /settings/{settingId} {
+        allow get: if activeUser() && request.auth.uid == userId && settingId == 'preferences';
+        allow create, update: if activeUser() && request.auth.uid == userId && settingId == 'preferences'
+          && request.resource.data.keys().hasOnly(['language'])
+          && request.resource.data.language in ['en', 'pl', 'uk', 'ru'];
+      }
+    }
+    match /languages/{languageId} {
+      allow read: if activeUser();
     }
     match /lessons/{lessonId} {
       allow get: if activeUser() && lessonId in ['weekly_saturday', 'weekly_sunday'];

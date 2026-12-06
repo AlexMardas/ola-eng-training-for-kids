@@ -1,0 +1,5 @@
+{
+  "functions": [{"source": "functions", "codebase": "admin"}],
+  "firestore": {"rules": "firestore.rules"},
+  "storage": {"rules": "storage.rules"}
+}

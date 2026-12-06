@@ -19,6 +19,8 @@ void main() {
       const MaterialApp(
         home: Scaffold(
           body: LessonCard(
+            lessonId: 'weekly_saturday',
+            isTeacher: false,
             lesson: {
               'weekday': 6,
               'startTime': '10:30',
@@ -49,7 +51,12 @@ void main() {
     await tester.pumpWidget(
       const MaterialApp(
         home: Scaffold(
-          body: DesktopHome(name: 'Vasilisa', saturday: lesson, sunday: lesson),
+          body: DesktopHome(
+            name: 'Vasilisa',
+            isTeacher: false,
+            saturday: lesson,
+            sunday: lesson,
+          ),
         ),
       ),
     );
