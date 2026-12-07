@@ -3,11 +3,12 @@ import 'package:material_ui/material_ui.dart';
 
 const _ink = Color(0xff253356);
 const _muted = Color(0xff73809b);
-const _blue = Color(0xff596ceb);
 const _background = Color(0xfff6f7ff);
 
 class AdminUsersScreen extends StatefulWidget {
-  const AdminUsersScreen({super.key});
+  const AdminUsersScreen({super.key, this.embedded = false, this.accountMenu});
+  final bool embedded;
+  final Widget? accountMenu;
 
   @override
   State<AdminUsersScreen> createState() => _AdminUsersScreenState();
@@ -45,198 +46,160 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: _background,
+    appBar: widget.embedded
+        ? null
+        : AppBar(
+            title: const Text('Users'),
+            actions: [if (widget.accountMenu != null) widget.accountMenu!],
+          ),
     body: SafeArea(
-      child: Row(
-        children: [
-          Container(
-            width: 215,
-            color: Colors.white,
-            padding: const EdgeInsets.all(24),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 1100),
+          child: SingleChildScrollView(
+            padding: EdgeInsets.fromLTRB(
+              widget.embedded ? 40 : 16,
+              24,
+              widget.embedded ? 36 : 16,
+              32,
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'hello, English!',
-                  style: TextStyle(
-                    color: _blue,
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: 54),
-                const Text(
-                  'LEARNING SPACE',
-                  style: TextStyle(
-                    color: _muted,
-                    fontSize: 10,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: 25),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.home_outlined, color: _muted),
-                  title: const Text('Home'),
-                  onTap: () => Navigator.pop(context),
-                ),
-                const ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: Icon(Icons.people_outline, color: _blue),
-                  title: Text('Users', style: TextStyle(color: _blue)),
-                ),
-              ],
-            ),
-          ),
-          Expanded(
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 1100),
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(40, 40, 36, 48),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
+                Row(
+                  children: [
+                    const Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'Users',
-                                  style: TextStyle(
-                                    fontSize: 30,
-                                    color: _ink,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                                SizedBox(height: 6),
-                                Text(
-                                  'Manage access for teachers and students',
-                                  style: TextStyle(color: _muted),
-                                ),
-                              ],
+                          Text(
+                            'Users',
+                            style: TextStyle(
+                              fontSize: 30,
+                              color: _ink,
+                              fontWeight: FontWeight.bold,
                             ),
                           ),
-                          FilledButton.icon(
-                            onPressed: () => _manage(),
-                            icon: const Icon(Icons.add),
-                            label: const Text('Add user'),
+                          SizedBox(height: 6),
+                          Text(
+                            'Manage access for teachers and students',
+                            style: TextStyle(color: _muted),
                           ),
                         ],
                       ),
-                      const SizedBox(height: 40),
-                      Container(
-                        padding: const EdgeInsets.all(26),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(24),
+                    ),
+                    FilledButton.icon(
+                      onPressed: () => _manage(),
+                      icon: const Icon(Icons.add),
+                      label: const Text('Add user'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 40),
+                Container(
+                  padding: const EdgeInsets.all(26),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(24),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'All users',
+                        style: TextStyle(
+                          color: _ink,
+                          fontSize: 20,
+                          fontWeight: FontWeight.bold,
                         ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text(
-                              'All users',
-                              style: TextStyle(
-                                color: _ink,
-                                fontSize: 20,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                            const SizedBox(height: 24),
-                            FutureBuilder<List<Map<String, dynamic>>>(
-                              future: users,
-                              builder: (context, snapshot) {
-                                if (snapshot.connectionState !=
-                                    ConnectionState.done) {
-                                  return const Center(
-                                    child: CircularProgressIndicator(),
-                                  );
-                                }
-                                if (snapshot.hasError) {
-                                  return Column(
-                                    children: [
-                                      const Text('Could not load users.'),
-                                      TextButton(
-                                        onPressed: () => setState(_reload),
-                                        child: const Text('Try again'),
-                                      ),
-                                    ],
-                                  );
-                                }
-                                if (snapshot.data!.isEmpty) {
-                                  return const Text('No users yet.');
-                                }
-                                return SingleChildScrollView(
-                                  scrollDirection: Axis.horizontal,
-                                  child: DataTable(
-                                    columns: const [
-                                      DataColumn(label: Text('NAME')),
-                                      DataColumn(label: Text('LOGIN')),
-                                      DataColumn(label: Text('ROLE')),
-                                      DataColumn(label: Text('ACCESS')),
-                                      DataColumn(label: Text('ACTIONS')),
-                                    ],
-                                    rows: snapshot.data!
-                                        .map(
-                                          (user) => DataRow(
-                                            cells: [
-                                              DataCell(
-                                                Text(
-                                                  user['displayName'] as String,
-                                                ),
-                                              ),
-                                              DataCell(
-                                                Text(user['email'] as String),
-                                              ),
-                                              DataCell(
-                                                Text(
-                                                  user['role'] == 'teacher'
-                                                      ? 'Teacher'
-                                                      : user['role'] == 'admin'
-                                                      ? 'Admin'
-                                                      : 'Student',
-                                                ),
-                                              ),
-                                              DataCell(
-                                                Chip(
-                                                  label: Text(
-                                                    user['isActive'] == true
-                                                        ? 'Active'
-                                                        : 'Disabled',
-                                                  ),
-                                                  backgroundColor:
-                                                      user['isActive'] == true
-                                                      ? const Color(0xffddf5ea)
-                                                      : const Color(0xffffe5e9),
-                                                ),
-                                              ),
-                                              DataCell(
-                                                TextButton(
-                                                  onPressed: user['uid'] == 'pDQHLHfUCIMtAbI7X226Yatu7tI3'
-                                                      ? null
-                                                      : () => _manage(user),
-                                                  child: const Text('Manage →'),
-                                                ),
-                                              ),
-                                            ],
+                      ),
+                      const SizedBox(height: 24),
+                      FutureBuilder<List<Map<String, dynamic>>>(
+                        future: users,
+                        builder: (context, snapshot) {
+                          if (snapshot.connectionState !=
+                              ConnectionState.done) {
+                            return const Center(
+                              child: CircularProgressIndicator(),
+                            );
+                          }
+                          if (snapshot.hasError) {
+                            return Column(
+                              children: [
+                                const Text('Could not load users.'),
+                                TextButton(
+                                  onPressed: () => setState(_reload),
+                                  child: const Text('Try again'),
+                                ),
+                              ],
+                            );
+                          }
+                          if (snapshot.data!.isEmpty) {
+                            return const Text('No users yet.');
+                          }
+                          return SingleChildScrollView(
+                            scrollDirection: Axis.horizontal,
+                            child: DataTable(
+                              columns: const [
+                                DataColumn(label: Text('NAME')),
+                                DataColumn(label: Text('LOGIN')),
+                                DataColumn(label: Text('ROLE')),
+                                DataColumn(label: Text('ACCESS')),
+                                DataColumn(label: Text('ACTIONS')),
+                              ],
+                              rows: snapshot.data!
+                                  .map(
+                                    (user) => DataRow(
+                                      cells: [
+                                        DataCell(
+                                          Text(user['displayName'] as String),
+                                        ),
+                                        DataCell(Text(user['email'] as String)),
+                                        DataCell(
+                                          Text(
+                                            user['role'] == 'teacher'
+                                                ? 'Teacher'
+                                                : user['role'] == 'admin'
+                                                ? 'Admin'
+                                                : 'Student',
                                           ),
-                                        )
-                                        .toList(),
-                                  ),
-                                );
-                              },
+                                        ),
+                                        DataCell(
+                                          Chip(
+                                            label: Text(
+                                              user['isActive'] == true
+                                                  ? 'Active'
+                                                  : 'Disabled',
+                                            ),
+                                            backgroundColor:
+                                                user['isActive'] == true
+                                                ? const Color(0xffddf5ea)
+                                                : const Color(0xffffe5e9),
+                                          ),
+                                        ),
+                                        DataCell(
+                                          TextButton(
+                                            onPressed: user['uid'] == 'pDQHLHfUCIMtAbI7X226Yatu7tI3'
+                                                ? null
+                                                : () => _manage(user),
+                                            child: const Text('Manage →'),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  )
+                                  .toList(),
                             ),
-                          ],
-                        ),
+                          );
+                        },
                       ),
                     ],
                   ),
                 ),
-              ),
+              ],
             ),
           ),
-        ],
+        ),
       ),
     ),
   );

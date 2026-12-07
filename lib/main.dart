@@ -550,6 +550,7 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   late Future<List<DocumentSnapshot<Map<String, dynamic>>>> _data;
+  bool _showUsers = false;
   @override
   void initState() {
     super.initState();
@@ -609,6 +610,10 @@ class _HomeScreenState extends State<HomeScreen> {
                 return DesktopHome(
                   name: name,
                   isTeacher: docs[0].data()?['role'] == 'teacher',
+                  isAdmin: widget.user.uid == 'pDQHLHfUCIMtAbI7X226Yatu7tI3',
+                  showUsers: _showUsers,
+                  onSelectHome: () => setState(() => _showUsers = false),
+                  onSelectUsers: () => setState(() => _showUsers = true),
                   saturday: docs[1].data()!,
                   sunday: docs[2].data()!,
                 );
@@ -640,44 +645,10 @@ class _HomeScreenState extends State<HomeScreen> {
                             ],
                           ),
                         ),
-                        PopupMenuButton<String>(
-                          tooltip: 'Account',
-                          onSelected: (v) {
-                            if (v == 'signout') FirebaseAuth.instance.signOut();
-                            if (v == 'settings') _openSettings(context);
-                          },
-                          itemBuilder: (context) => [
-                            PopupMenuItem(
-                              value: 'settings',
-                              child: Text(settingsText(context, 'title')),
-                            ),
-                            const PopupMenuItem(
-                              value: 'signout',
-                              child: Text('Sign out'),
-                            ),
-                          ],
-                          child: SizedBox(
-                            width: 54,
-                            height: 54,
-                            child: Stack(
-                              alignment: Alignment.center,
-                              children: [
-                                SvgPicture.asset(
-                                  'assets/home_avatar.svg',
-                                  width: 54,
-                                  height: 54,
-                                ),
-                                Text(
-                                  name.isEmpty ? '?' : name[0].toUpperCase(),
-                                  style: const TextStyle(
-                                    color: ink,
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 20,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
+                        _AccountMenu(
+                          name: name,
+                          isAdmin:
+                              widget.user.uid == 'pDQHLHfUCIMtAbI7X226Yatu7tI3',
                         ),
                       ],
                     ),
@@ -764,6 +735,68 @@ class _HomeScreenState extends State<HomeScreen> {
   );
 }
 
+class _AccountMenu extends StatelessWidget {
+  const _AccountMenu({
+    required this.name,
+    required this.isAdmin,
+    this.onUsersPage = false,
+  });
+  final String name;
+  final bool isAdmin;
+  final bool onUsersPage;
+
+  @override
+  Widget build(BuildContext context) => PopupMenuButton<String>(
+    tooltip: 'Account',
+    onSelected: (value) {
+      if (value == 'signout') {
+        Navigator.of(context).popUntil((route) => route.isFirst);
+        FirebaseAuth.instance.signOut();
+      } else if (value == 'settings') {
+        _openSettings(context);
+      } else if (value == 'users' && !onUsersPage) {
+        Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => AdminUsersScreen(
+              accountMenu: _AccountMenu(
+                name: name,
+                isAdmin: isAdmin,
+                onUsersPage: true,
+              ),
+            ),
+          ),
+        );
+      }
+    },
+    itemBuilder: (context) => [
+      if (isAdmin) const PopupMenuItem(value: 'users', child: Text('Users')),
+      PopupMenuItem(
+        value: 'settings',
+        child: Text(settingsText(context, 'title')),
+      ),
+      const PopupMenuItem(value: 'signout', child: Text('Sign out')),
+    ],
+    child: SizedBox(
+      width: 54,
+      height: 54,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          SvgPicture.asset('assets/home_avatar.svg', width: 54, height: 54),
+          Text(
+            name.isEmpty ? '?' : name[0].toUpperCase(),
+            style: const TextStyle(
+              color: ink,
+              fontWeight: FontWeight.bold,
+              fontSize: 20,
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
 class DesktopHome extends StatelessWidget {
   const DesktopHome({
     super.key,
@@ -771,9 +804,17 @@ class DesktopHome extends StatelessWidget {
     required this.isTeacher,
     required this.saturday,
     required this.sunday,
+    this.isAdmin = false,
+    this.showUsers = false,
+    this.onSelectHome,
+    this.onSelectUsers,
   });
   final String name;
   final bool isTeacher;
+  final bool isAdmin;
+  final bool showUsers;
+  final VoidCallback? onSelectHome;
+  final VoidCallback? onSelectUsers;
   final Map<String, dynamic> saturday;
   final Map<String, dynamic> sunday;
 
@@ -806,10 +847,11 @@ class DesktopHome extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 25),
-            const _WebMenuItem(
+            _WebMenuItem(
               icon: Icons.home_outlined,
               label: 'Home',
-              selected: true,
+              selected: !showUsers,
+              onTap: onSelectHome,
             ),
             _WebMenuItem(
               icon: Icons.menu_book_rounded,
@@ -822,17 +864,12 @@ class DesktopHome extends StatelessWidget {
               label: settingsText(context, 'title'),
               onTap: () => _openSettings(context),
             ),
-            if (kIsWeb &&
-                FirebaseAuth.instance.currentUser?.uid ==
-                    'pDQHLHfUCIMtAbI7X226Yatu7tI3')
+            if (isAdmin)
               _WebMenuItem(
                 icon: Icons.people_outline,
                 label: 'Users',
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => const AdminUsersScreen(),
-                  ),
-                ),
+                selected: showUsers,
+                onTap: onSelectUsers,
               ),
             const Spacer(),
             _WebMenuItem(
@@ -844,77 +881,79 @@ class DesktopHome extends StatelessWidget {
         ),
       ),
       Expanded(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(40, 40, 36, 48),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+        child: showUsers && isAdmin
+            ? const AdminUsersScreen(embedded: true)
+            : SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(40, 40, 36, 48),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
                       children: [
-                        Text(
-                          'Hi, $name!',
-                          style: const TextStyle(
-                            fontSize: 30,
-                            fontWeight: FontWeight.bold,
-                            color: ink,
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Hi, $name!',
+                                style: const TextStyle(
+                                  fontSize: 30,
+                                  fontWeight: FontWeight.bold,
+                                  color: ink,
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              const Text(
+                                'Ready for a little English adventure?',
+                                style: TextStyle(fontSize: 14, color: muted),
+                              ),
+                            ],
                           ),
                         ),
-                        const SizedBox(height: 6),
-                        const Text(
-                          'Ready for a little English adventure?',
-                          style: TextStyle(fontSize: 14, color: muted),
+                        SvgPicture.asset(
+                          'assets/web_avatar.svg',
+                          width: 42,
+                          height: 42,
                         ),
                       ],
                     ),
-                  ),
-                  SvgPicture.asset(
-                    'assets/web_avatar.svg',
-                    width: 42,
-                    height: 42,
-                  ),
-                ],
-              ),
-              const SizedBox(height: 28),
-              const Text(
-                'YOUR LESSONS THIS WEEK',
-                style: TextStyle(
-                  color: muted,
-                  fontSize: 11,
-                  fontWeight: FontWeight.bold,
+                    const SizedBox(height: 28),
+                    const Text(
+                      'YOUR LESSONS THIS WEEK',
+                      style: TextStyle(
+                        color: muted,
+                        fontSize: 11,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: _WebLessonCard(
+                            lesson: saturday,
+                            lessonId: 'weekly_saturday',
+                            isTeacher: isTeacher,
+                            day: 'SATURDAY',
+                            color: const Color(0xffece8ff),
+                          ),
+                        ),
+                        const SizedBox(width: 20),
+                        Expanded(
+                          child: _WebLessonCard(
+                            lesson: sunday,
+                            lessonId: 'weekly_sunday',
+                            isTeacher: isTeacher,
+                            day: 'SUNDAY',
+                            color: const Color(0xffddf5ea),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(height: 16),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: _WebLessonCard(
-                      lesson: saturday,
-                      lessonId: 'weekly_saturday',
-                      isTeacher: isTeacher,
-                      day: 'SATURDAY',
-                      color: const Color(0xffece8ff),
-                    ),
-                  ),
-                  const SizedBox(width: 20),
-                  Expanded(
-                    child: _WebLessonCard(
-                      lesson: sunday,
-                      lessonId: 'weekly_sunday',
-                      isTeacher: isTeacher,
-                      day: 'SUNDAY',
-                      color: const Color(0xffddf5ea),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
       ),
     ],
   );
