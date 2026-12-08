@@ -220,18 +220,20 @@ void main() {
     expect(screen.lessonId, 'weekly_saturday');
   });
 
-  testWidgets('Homework placeholder reflects the user role', (tester) async {
+  testWidgets('Homework screen reflects the user role', (tester) async {
     await tester.pumpWidget(
-      const MaterialApp(
+      MaterialApp(
         home: HomeworkScreen(
           canManage: false,
           lessonId: 'saturday',
           lessonTitle: 'Past Simple',
+          loadStudentHomework: () async => {'available': false},
         ),
       ),
     );
-    expect(find.text('No homework yet'), findsOneWidget);
-    expect(find.text('Homework builder is coming soon'), findsNothing);
+    await tester.pumpAndSettle();
+    expect(find.text('No homework yet.'), findsOneWidget);
+    expect(find.text('Create with AI'), findsNothing);
 
     await tester.pumpWidget(
       const MaterialApp(
@@ -242,8 +244,8 @@ void main() {
         ),
       ),
     );
-    expect(find.text('Homework builder is coming soon'), findsOneWidget);
-    expect(find.text('No homework yet'), findsNothing);
+    expect(find.text('Create with AI'), findsOneWidget);
+    expect(find.text('No homework yet.'), findsNothing);
   });
 
   testWidgets('Lesson homework opens the selected lesson for a teacher', (
@@ -271,7 +273,7 @@ void main() {
     expect(find.text('Materials'), findsOneWidget);
     await tester.tap(find.text('Homework'));
     await tester.pumpAndSettle();
-    expect(find.text('Homework builder is coming soon'), findsOneWidget);
+    expect(find.text('Create with AI'), findsOneWidget);
     final screen = tester.widget<HomeworkScreen>(find.byType(HomeworkScreen));
     expect(screen.lessonId, 'weekly_saturday');
     expect(screen.lessonTitle, 'Past Simple');

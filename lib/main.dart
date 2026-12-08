@@ -10,6 +10,8 @@ import 'lesson_images.dart';
 import 'lesson_history.dart';
 import 'lesson_schedule.dart';
 import 'homework_builder.dart';
+import 'homework_results.dart';
+import 'student_homework.dart';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -692,6 +694,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             ),
                             _AccountMenu(
                               name: name,
+                              isTeacher: profile['role'] == 'teacher',
                               isAdmin:
                                   widget.user.uid ==
                                   'pDQHLHfUCIMtAbI7X226Yatu7tI3',
@@ -803,10 +806,12 @@ class _AccountMenu extends StatelessWidget {
   const _AccountMenu({
     required this.name,
     required this.isAdmin,
+    this.isTeacher = false,
     this.onUsersPage = false,
   });
   final String name;
   final bool isAdmin;
+  final bool isTeacher;
   final bool onUsersPage;
 
   @override
@@ -818,6 +823,12 @@ class _AccountMenu extends StatelessWidget {
         FirebaseAuth.instance.signOut();
       } else if (value == 'settings') {
         _openSettings(context);
+      } else if (value == 'results') {
+        Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => const HomeworkResultsScreen(),
+          ),
+        );
       } else if (value == 'users' && !onUsersPage) {
         Navigator.of(context).push(
           MaterialPageRoute<void>(
@@ -834,6 +845,8 @@ class _AccountMenu extends StatelessWidget {
     },
     itemBuilder: (context) => [
       if (isAdmin) const PopupMenuItem(value: 'users', child: Text('Users')),
+      if (isTeacher || isAdmin)
+        const PopupMenuItem(value: 'results', child: Text('Results')),
       PopupMenuItem(
         value: 'settings',
         child: Text(settingsText(context, 'title')),
@@ -920,6 +933,16 @@ class DesktopHome extends StatelessWidget {
               label: 'Lessons',
               onTap: () => _openLessonHistory(context, isTeacher || isAdmin),
             ),
+            if (isTeacher || isAdmin)
+              _WebMenuItem(
+                icon: Icons.assessment_outlined,
+                label: 'Results',
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const HomeworkResultsScreen(),
+                  ),
+                ),
+              ),
             _WebMenuItem(
               icon: Icons.settings_outlined,
               label: settingsText(context, 'title'),
@@ -1033,12 +1056,14 @@ class HomeworkScreen extends StatelessWidget {
     required this.lessonId,
     required this.lessonTitle,
     this.embedded = false,
+    this.loadStudentHomework,
   });
 
   final bool canManage;
   final String lessonId;
   final String lessonTitle;
   final bool embedded;
+  final Future<Map<String, dynamic>> Function()? loadStudentHomework;
 
   @override
   Widget build(BuildContext context) {
@@ -1053,74 +1078,9 @@ class HomeworkScreen extends StatelessWidget {
         body: SafeArea(child: builder),
       );
     }
-    final content = SingleChildScrollView(
-      padding: EdgeInsets.fromLTRB(
-        embedded ? 40 : 24,
-        32,
-        embedded ? 36 : 24,
-        40,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            canManage ? 'Homework builder' : 'Homework',
-            style: const TextStyle(
-              color: ink,
-              fontSize: 28,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            lessonTitle,
-            style: const TextStyle(color: blue, fontWeight: FontWeight.w600),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            canManage
-                ? 'Create and manage homework for your students.'
-                : 'Your assignments and quizzes will appear here.',
-            style: const TextStyle(color: muted, fontSize: 15),
-          ),
-          const SizedBox(height: 28),
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(24),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(20),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const CircleAvatar(
-                  backgroundColor: Color(0xffece8ff),
-                  child: Icon(Icons.assignment_outlined, color: blue),
-                ),
-                const SizedBox(height: 18),
-                Text(
-                  canManage
-                      ? 'Homework builder is coming soon'
-                      : 'No homework yet',
-                  style: const TextStyle(
-                    color: ink,
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  canManage
-                      ? 'You will be able to create assignments and quizzes here.'
-                      : 'When your teacher shares an assignment, you can view it and complete its quizzes here.',
-                  style: const TextStyle(color: muted, height: 1.5),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
+    final content = StudentHomework(
+      lessonId: lessonId,
+      loadHomework: loadStudentHomework,
     );
     if (embedded) return content;
     return Scaffold(

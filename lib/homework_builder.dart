@@ -37,6 +37,7 @@ class _HomeworkBuilderState extends State<HomeworkBuilder> {
   String? _imageMime;
   String? _error;
   bool _sending = false;
+  bool _published = false;
 
   @override
   void dispose() {
@@ -158,6 +159,52 @@ class _HomeworkBuilderState extends State<HomeworkBuilder> {
     }
   }
 
+  Future<void> _publish() async {
+    if (_sending ||
+        _published ||
+        _messages.isEmpty ||
+        _message.text.trim().isNotEmpty ||
+        _image != null) {
+      return;
+    }
+    setState(() {
+      _sending = true;
+      _error = null;
+    });
+    try {
+      final result =
+          await FirebaseFunctions.instanceFor(region: 'europe-central2')
+              .httpsCallable(
+                'publishHomework',
+                options: HttpsCallableOptions(
+                  timeout: const Duration(seconds: 120),
+                ),
+              )
+              .call({'lessonId': widget.lessonId, 'messages': _messages});
+      if (!mounted) return;
+      final data = Map<String, dynamic>.from(result.data as Map);
+      final reply = data['reply'] as String? ?? 'Please provide more details.';
+      setState(() {
+        _messages.add({'role': 'user', 'text': 'Publish homework'});
+        _messages.add({'role': 'assistant', 'text': reply});
+        _published = data['published'] == true;
+      });
+      _scrollToLatest();
+    } on FirebaseFunctionsException catch (e) {
+      if (mounted) {
+        setState(() => _error = e.message ?? 'Could not publish homework.');
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () => _error = 'Could not publish homework. Please try again.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) => ColoredBox(
     color: _background,
@@ -188,17 +235,21 @@ class _HomeworkBuilderState extends State<HomeworkBuilder> {
                   const SizedBox(height: 28),
                   _chatPanel(),
                   const SizedBox(height: 20),
-                  const SizedBox(
+                  SizedBox(
                     width: double.infinity,
                     child: FilledButton(
-                      onPressed: null,
-                      child: Text('Publish homework'),
+                      onPressed:
+                          _sending ||
+                              _published ||
+                              _messages.isEmpty ||
+                              _message.text.trim().isNotEmpty ||
+                              _image != null
+                          ? null
+                          : _publish,
+                      child: Text(
+                        _published ? 'Homework published' : 'Publish homework',
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 8),
-                  const Text(
-                    'Publishing is not available yet.',
-                    style: TextStyle(color: _muted, fontSize: 12),
                   ),
                 ],
               ),
@@ -312,6 +363,7 @@ class _HomeworkBuilderState extends State<HomeworkBuilder> {
           maxLines: 4,
           textInputAction: TextInputAction.send,
           onSubmitted: (_) => _send(),
+          onChanged: (_) => setState(() {}),
           decoration: const InputDecoration(
             filled: true,
             fillColor: _background,

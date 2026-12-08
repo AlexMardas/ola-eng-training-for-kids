@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 
 import 'lesson_images.dart';
 import 'lesson_schedule.dart';
+import 'student_homework.dart';
+import 'homework_results.dart';
 
 const _ink = Color(0xff253356);
 const _muted = Color(0xff73809b);
@@ -253,13 +255,9 @@ class PastLessonScreen extends StatelessWidget {
                 ),
                 title: Text(canManage ? 'Students’ homework' : 'Past homework'),
                 subtitle: Text(
-                  canManage
-                      ? 'View homework by student'
-                      : 'Homework history is not available yet',
+                  canManage ? 'View homework by student' : 'Open your homework',
                 ),
-                trailing: canManage
-                    ? const Icon(Icons.arrow_forward, color: _blue)
-                    : null,
+                trailing: const Icon(Icons.arrow_forward, color: _blue),
                 onTap: canManage
                     ? () => Navigator.of(context).push(
                         MaterialPageRoute<void>(
@@ -267,7 +265,16 @@ class PastLessonScreen extends StatelessWidget {
                               PastLessonStudentsScreen(lessonId: id),
                         ),
                       )
-                    : null,
+                    : () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => Scaffold(
+                            appBar: AppBar(title: const Text('Homework')),
+                            body: SafeArea(
+                              child: StudentHomework(lessonId: id),
+                            ),
+                          ),
+                        ),
+                      ),
               ),
             ),
           ],
@@ -355,7 +362,11 @@ class _PastLessonStudentsScreenState extends State<PastLessonStudentsScreen> {
                     trailing: const Icon(Icons.arrow_forward, color: _blue),
                     onTap: () => Navigator.of(context).push(
                       MaterialPageRoute<void>(
-                        builder: (_) => _PastStudentHomeworkScreen(name: name),
+                        builder: (_) => StudentHomeworkResultScreen(
+                          name: name,
+                          studentId: students[index]['uid'] as String,
+                          lessonId: widget.lessonId,
+                        ),
                       ),
                     ),
                   ),
@@ -366,15 +377,5 @@ class _PastLessonStudentsScreenState extends State<PastLessonStudentsScreen> {
         ),
       ),
     ),
-  );
-}
-
-class _PastStudentHomeworkScreen extends StatelessWidget {
-  const _PastStudentHomeworkScreen({required this.name});
-  final String name;
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(name)),
-    body: const Center(child: Text('Homework history is not available yet.')),
   );
 }

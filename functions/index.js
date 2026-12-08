@@ -11,6 +11,7 @@ const {createHash} = require('node:crypto');
 const {nextWeekend} = require('./default_schedule');
 const {defineSecret} = require('firebase-functions/params');
 const {prepareMessages, requestHomeworkChat} = require('./homework_chat');
+const {createHomework, evaluateTurn, practiceReply} = require('./homework_engine');
 
 initializeApp();
 const ADMIN_UID = 'pDQHLHfUCIMtAbI7X226Yatu7tI3';
@@ -18,6 +19,119 @@ const REGION = 'europe-central2';
 const auth = getAuth();
 const db = getFirestore();
 const openaiKey = defineSecret('OPENAI_API_KEY');
+
+async function activeProfile(request, manager = false) {
+  if (!request.auth) throw new HttpsError('unauthenticated', 'Sign in required.');
+  const profile = (await db.collection('users').doc(request.auth.uid).get()).data();
+  if (!profile || profile.isActive !== true || (manager && profile.role !== 'teacher' && request.auth.uid !== ADMIN_UID)) throw new HttpsError('permission-denied', 'Access denied.');
+  if (!manager && profile.role !== 'student') throw new HttpsError('permission-denied', 'Student access required.');
+  return profile;
+}
+function validId(id) { return typeof id === 'string' && id.length > 0 && id.length <= 200 && !id.includes('/'); }
+const aiFunction = {region: REGION, maxInstances: 3, timeoutSeconds: 120, secrets: [openaiKey]};
+
+exports.publishHomework = onCall(aiFunction, async (request) => {
+  await activeProfile(request, true);
+  const {lessonId, messages} = request.data || {};
+  if (!validId(lessonId) || !Array.isArray(messages) || messages.length > 28) throw new HttpsError('invalid-argument', 'Invalid lesson or conversation.');
+  const lesson = await db.collection('lessons').doc(lessonId).get();
+  if (!lesson.exists) throw new HttpsError('not-found', 'Lesson not found.');
+  let input;
+  try { input = prepareMessages([...messages, {role: 'user', text: 'Prepare the agreed homework for publication.'}]); } catch (_) { throw new HttpsError('invalid-argument', 'Discuss the homework before publishing.'); }
+  let homework;
+  try { homework = await createHomework({apiKey: openaiKey.value(), messages: input}); } catch (_) { throw new HttpsError('unavailable', 'Could not prepare the homework. Please try again.'); }
+  if (!homework.ready) return {published: false, reply: homework.clarification || 'Please specify the topic and number of exercises.'};
+  const ref = db.collection('homeworks').doc(lessonId);
+  await db.runTransaction(async (tx) => {
+    if ((await tx.get(ref)).exists) throw new HttpsError('already-exists', 'Homework for this lesson is already published.');
+    tx.create(ref, {topic: homework.topic, summary: homework.summary, exercises: homework.exercises, publishedAt: FieldValue.serverTimestamp(), publishedBy: request.auth.uid});
+  });
+  return {published: true, reply: `Published homework: ${homework.summary}`};
+});
+
+exports.getStudentHomework = onCall({region: REGION, maxInstances: 3}, async (request) => {
+  await activeProfile(request);
+  const {lessonId} = request.data || {};
+  if (!validId(lessonId)) throw new HttpsError('invalid-argument', 'Invalid lesson.');
+  const [hw, progress] = await Promise.all([db.collection('homeworks').doc(lessonId).get(), db.collection('homework_progress').doc(request.auth.uid).collection('lessons').doc(lessonId).get()]);
+  if (!hw.exists) return {available: false};
+  const work = hw.data();
+  const data = progress.data() || {};
+  const index = data.exerciseIndex || 0;
+  const events = await progress.ref.collection('events').orderBy('sequence').get();
+  const messages = events.docs.flatMap((doc) => [{role: 'user', text: doc.get('response')}, {role: 'assistant', text: doc.get('reply')}]);
+  return {available: true, topic: work.topic, total: work.exercises.length, completed: data.status === 'completed', index, question: work.exercises[index]?.question || '', firstQuestion: work.exercises[0].question, messages};
+});
+
+exports.studentHomeworkTurn = onCall(aiFunction, async (request) => {
+  await activeProfile(request);
+  const {lessonId, text, requestId} = request.data || {};
+  if (!validId(lessonId) || !validId(requestId) || typeof text !== 'string' || !text.trim() || text.length > 2000) throw new HttpsError('invalid-argument', 'Invalid message.');
+  const uid = request.auth.uid;
+  const ref = db.collection('homework_progress').doc(uid).collection('lessons').doc(lessonId);
+  const eventRef = ref.collection('events').doc(requestId);
+  const [hwSnap, progressSnap, prefs, oldEvent] = await Promise.all([db.collection('homeworks').doc(lessonId).get(), ref.get(), db.collection('users').doc(uid).collection('settings').doc('preferences').get(), eventRef.get()]);
+  if (!hwSnap.exists) throw new HttpsError('not-found', 'Homework not found.');
+  const hw = hwSnap.data();
+  const previous = progressSnap.data() || {};
+  if (oldEvent.exists) return {ok: true};
+  const history = previous.recentMessages || [];
+  if (previous.status === 'completed') {
+    let reply;
+    try { reply = await practiceReply({apiKey: openaiKey.value(), topic: hw.topic, history, text: text.trim(), language: prefs.get('language') || 'en'}); } catch (_) { throw new HttpsError('unavailable', 'Could not get a reply. Please try again.'); }
+    await db.runTransaction(async (tx) => {
+      const [latestSnap, existing] = await Promise.all([tx.get(ref), tx.get(eventRef)]);
+      const latest = latestSnap.data() || {};
+      if (existing.exists) return;
+      if ((latest.revision || 0) !== (previous.revision || 0)) throw new HttpsError('aborted', 'The conversation changed. Please reload and try again.');
+      const revision = (previous.revision || 0) + 1;
+      tx.create(eventRef, {sequence: revision, practice: true, response: text.trim(), reply});
+      tx.update(ref, {recentMessages: [...history, {role: 'user', text: text.trim()}, {role: 'assistant', text: reply}].slice(-12), revision});
+    });
+    return {ok: true};
+  }
+  const index = previous.exerciseIndex || 0;
+  if (!hw.exercises[index]) throw new HttpsError('failed-precondition', 'Homework is unavailable.');
+  let result;
+  try { result = await evaluateTurn({apiKey: openaiKey.value(), topic: hw.topic, task: hw.exercises[index], history, text: text.trim(), language: prefs.get('language') || 'en'}); } catch (_) { throw new HttpsError('unavailable', 'Could not get a reply. Please try again.'); }
+  const nextIndex = index + (result.isAttempt && result.isCorrect ? 1 : 0);
+  const completed = nextIndex === hw.exercises.length;
+  const reply = result.reply + (completed ? '\n\nGreat work! Your homework is complete.' : nextIndex > index ? `\n\nNext exercise:\n${hw.exercises[nextIndex].question}` : '');
+  await db.runTransaction(async (tx) => {
+    const [latestSnap, existing] = await Promise.all([tx.get(ref), tx.get(eventRef)]);
+    const latest = latestSnap.data() || {};
+    if (existing.exists) return;
+    if ((latest.revision || 0) !== (previous.revision || 0)) throw new HttpsError('aborted', 'The conversation changed. Please reload and try again.');
+    const revision = (previous.revision || 0) + 1;
+    tx.create(eventRef, {sequence: revision, practice: false, exerciseIndex: index, question: hw.exercises[index].question, focus: hw.exercises[index].focus, response: text.trim(), reply, isAttempt: result.isAttempt, isCorrect: result.isCorrect, usedHint: result.usedHint, observation: result.observation});
+    tx.set(ref, {uid, lessonId, topic: hw.topic, status: completed ? 'completed' : (previous.status === 'in_progress' || result.isAttempt ? 'in_progress' : 'not_started'), exerciseIndex: nextIndex, total: hw.exercises.length, recentMessages: [...history, {role: 'user', text: text.trim()}, {role: 'assistant', text: reply}].slice(-12), revision, updatedAt: FieldValue.serverTimestamp(), ...(completed ? {completedAt: FieldValue.serverTimestamp()} : {})});
+  });
+  return {ok: true};
+});
+
+exports.listHomeworkResults = onCall({region: REGION, maxInstances: 3}, async (request) => {
+  await activeProfile(request, true);
+  const snapshot = await db.collection('users').where('role', '==', 'student').get();
+  const current = (await db.collection('homeworks').orderBy('publishedAt', 'desc').limit(1).get()).docs[0];
+  const students = await Promise.all(snapshot.docs.map(async (doc) => {
+    const report = current ? await db.collection('homework_progress').doc(doc.id).collection('lessons').doc(current.id).get() : null;
+    return {uid: doc.id, displayName: doc.get('displayName') || 'Student', hasReport: report?.get('status') === 'completed'};
+  }));
+  return {students};
+});
+
+exports.getHomeworkResult = onCall({region: REGION, maxInstances: 3}, async (request) => {
+  await activeProfile(request, true);
+  const {studentId, lessonId} = request.data || {};
+  if (!validId(studentId) || (lessonId != null && !validId(lessonId))) throw new HttpsError('invalid-argument', 'Invalid student or lesson.');
+  const current = lessonId ? await db.collection('homeworks').doc(lessonId).get() : (await db.collection('homeworks').orderBy('publishedAt', 'desc').limit(1).get()).docs[0];
+  if (!current || !current.exists) return {available: false};
+  const report = await db.collection('homework_progress').doc(studentId).collection('lessons').doc(current.id).get();
+  if (!report.exists || report.get('status') !== 'completed') return {available: false};
+  const data = report.data();
+  const events = await report.ref.collection('events').orderBy('sequence').get();
+  return {available: true, lessonId: current.id, topic: data.topic, total: data.total, completedAt: data.completedAt?.toMillis() || null, attempts: events.docs.map((doc) => doc.data()).filter((event) => !event.practice)};
+});
 
 exports.homeworkChat = onCall({region: REGION, maxInstances: 3, timeoutSeconds: 120, secrets: [openaiKey]}, async (request) => {
   if (!request.auth) throw new HttpsError('unauthenticated', 'Sign in required.');
