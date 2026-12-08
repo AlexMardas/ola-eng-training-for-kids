@@ -9,6 +9,7 @@ import 'admin_users.dart';
 import 'lesson_images.dart';
 import 'lesson_history.dart';
 import 'lesson_schedule.dart';
+import 'homework_builder.dart';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -1041,6 +1042,17 @@ class HomeworkScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (canManage) {
+      final builder = HomeworkBuilder(
+        lessonId: lessonId,
+        lessonTitle: lessonTitle,
+      );
+      if (embedded) return builder;
+      return Scaffold(
+        appBar: AppBar(title: const Text('Homework studio')),
+        body: SafeArea(child: builder),
+      );
+    }
     final content = SingleChildScrollView(
       padding: EdgeInsets.fromLTRB(
         embedded ? 40 : 24,

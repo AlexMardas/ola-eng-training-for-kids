@@ -9,12 +9,33 @@ const {FieldValue, Timestamp} = require('firebase-admin/firestore');
 const {onSchedule} = require('firebase-functions/v2/scheduler');
 const {createHash} = require('node:crypto');
 const {nextWeekend} = require('./default_schedule');
+const {defineSecret} = require('firebase-functions/params');
+const {prepareMessages, requestHomeworkChat} = require('./homework_chat');
 
 initializeApp();
 const ADMIN_UID = 'pDQHLHfUCIMtAbI7X226Yatu7tI3';
 const REGION = 'europe-central2';
 const auth = getAuth();
 const db = getFirestore();
+const openaiKey = defineSecret('OPENAI_API_KEY');
+
+exports.homeworkChat = onCall({region: REGION, maxInstances: 3, timeoutSeconds: 120, secrets: [openaiKey]}, async (request) => {
+  if (!request.auth) throw new HttpsError('unauthenticated', 'Sign in required.');
+  const {lessonId, messages} = request.data || {};
+  if (typeof lessonId !== 'string' || !lessonId || lessonId.includes('/') || lessonId.length > 200) throw new HttpsError('invalid-argument', 'Invalid lesson.');
+  try { prepareMessages(messages); } catch (_) { throw new HttpsError('invalid-argument', 'Invalid conversation or photo.'); }
+  const [profile, lesson] = await Promise.all([db.collection('users').doc(request.auth.uid).get(), db.collection('lessons').doc(lessonId).get()]);
+  const user = profile.data();
+  if (!user || user.isActive !== true || (user.role !== 'teacher' && request.auth.uid !== ADMIN_UID)) throw new HttpsError('permission-denied', 'Teacher or administrator access required.');
+  if (!lesson.exists) throw new HttpsError('not-found', 'Lesson not found.');
+  try {
+    const reply = await requestHomeworkChat({messages, lessonTitle: String(lesson.get('title') || 'English lesson').slice(0, 100), apiKey: openaiKey.value()});
+    return {reply};
+  } catch (error) {
+    if (error.status === 429) throw new HttpsError('resource-exhausted', 'AI service is busy or has no available credits. Please check billing or try again.');
+    throw new HttpsError('unavailable', 'Could not get an AI response. Please try again.');
+  }
+});
 
 exports.createDefaultLessons = onSchedule({
   region: REGION, schedule: 'every 5 minutes', timeZone: 'Europe/Warsaw',
