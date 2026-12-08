@@ -16,10 +16,13 @@ class HomeworkBuilder extends StatefulWidget {
     super.key,
     required this.lessonId,
     required this.lessonTitle,
+    this.sendMessage,
   });
 
   final String lessonId;
   final String lessonTitle;
+  final Future<String> Function(List<Map<String, dynamic>> messages)?
+  sendMessage;
 
   @override
   State<HomeworkBuilder> createState() => _HomeworkBuilderState();
@@ -27,6 +30,7 @@ class HomeworkBuilder extends StatefulWidget {
 
 class _HomeworkBuilderState extends State<HomeworkBuilder> {
   final _message = TextEditingController();
+  final _chatScroll = ScrollController();
   final List<Map<String, dynamic>> _messages = [];
   Uint8List? _image;
   String? _imageName;
@@ -37,7 +41,20 @@ class _HomeworkBuilderState extends State<HomeworkBuilder> {
   @override
   void dispose() {
     _message.dispose();
+    _chatScroll.dispose();
     super.dispose();
+  }
+
+  void _scrollToLatest() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _chatScroll.hasClients) {
+        _chatScroll.animateTo(
+          _chatScroll.position.maxScrollExtent,
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOut,
+        );
+      }
+    });
   }
 
   Future<void> _attach() async {
@@ -91,43 +108,50 @@ class _HomeworkBuilderState extends State<HomeworkBuilder> {
     setState(() {
       _sending = true;
       _error = null;
+      _messages.add(current);
     });
+    _scrollToLatest();
     try {
-      final result =
-          await FirebaseFunctions.instanceFor(region: 'europe-central2')
-              .httpsCallable(
-                'homeworkChat',
-                options: HttpsCallableOptions(
-                  timeout: const Duration(seconds: 120),
-                ),
-              )
-              .call({
-                'lessonId': widget.lessonId,
-                'messages': [..._messages, current],
-              });
-      final reply = result.data['reply'];
+      final String? reply;
+      if (widget.sendMessage != null) {
+        reply = await widget.sendMessage!(List.of(_messages));
+      } else {
+        final result =
+            await FirebaseFunctions.instanceFor(region: 'europe-central2')
+                .httpsCallable(
+                  'homeworkChat',
+                  options: HttpsCallableOptions(
+                    timeout: const Duration(seconds: 120),
+                  ),
+                )
+                .call({'lessonId': widget.lessonId, 'messages': _messages});
+        reply = result.data['reply'] as String?;
+      }
       if (reply is! String || reply.trim().isEmpty) {
         throw StateError('Empty response');
       }
       if (!mounted) return;
       setState(() {
-        _messages.add(current);
         _messages.add({'role': 'assistant', 'text': reply});
         _message.clear();
         _image = null;
         _imageName = null;
         _imageMime = null;
       });
+      _scrollToLatest();
     } on FirebaseFunctionsException catch (e) {
       if (mounted) {
-        setState(
-          () =>
-              _error = e.message ?? 'Could not get a reply. Please try again.',
-        );
+        setState(() {
+          _messages.removeLast();
+          _error = e.message ?? 'Could not get a reply. Please try again.';
+        });
       }
     } catch (_) {
       if (mounted) {
-        setState(() => _error = 'Could not get a reply. Please try again.');
+        setState(() {
+          _messages.removeLast();
+          _error = 'Could not get a reply. Please try again.';
+        });
       }
     } finally {
       if (mounted) setState(() => _sending = false);
@@ -208,53 +232,63 @@ class _HomeworkBuilderState extends State<HomeworkBuilder> {
           'Upload an example and describe what to practise.',
           style: TextStyle(color: _muted),
         ),
-        const SizedBox(height: 28),
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.all(20),
-          decoration: BoxDecoration(
-            color: _background,
-            borderRadius: BorderRadius.circular(18),
-          ),
-          child: const Text(
-            'What shall we practise today?',
-            style: TextStyle(color: _ink),
+        const SizedBox(height: 20),
+        SizedBox(
+          height: 320,
+          child: ListView(
+            controller: _chatScroll,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: _background,
+                  borderRadius: BorderRadius.circular(18),
+                ),
+                child: const Text(
+                  'Hi! What would you like to practise? You can also attach a photo.',
+                  style: TextStyle(color: _ink),
+                ),
+              ),
+              for (final message in _messages) ...[
+                const SizedBox(height: 14),
+                Align(
+                  alignment: message['role'] == 'user'
+                      ? Alignment.centerRight
+                      : Alignment.centerLeft,
+                  child: Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: message['role'] == 'user' ? _lilac : _background,
+                      borderRadius: BorderRadius.circular(18),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (message['image'] != null)
+                          const Text(
+                            'Photo attached',
+                            style: TextStyle(color: _muted),
+                          ),
+                        if ((message['text'] as String).isNotEmpty)
+                          SelectableText(
+                            _readableText(message['text'] as String),
+                            style: const TextStyle(color: _ink),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+              if (_sending) ...[
+                const SizedBox(height: 20),
+                const Text(
+                  'Preparing a reply…',
+                  style: TextStyle(color: _muted),
+                ),
+              ],
+            ],
           ),
         ),
-        for (final message in _messages) ...[
-          const SizedBox(height: 14),
-          Align(
-            alignment: message['role'] == 'user'
-                ? Alignment.centerRight
-                : Alignment.centerLeft,
-            child: Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: message['role'] == 'user' ? _lilac : _background,
-                borderRadius: BorderRadius.circular(18),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (message['image'] != null)
-                    const Text(
-                      'Photo attached',
-                      style: TextStyle(color: _muted),
-                    ),
-                  if ((message['text'] as String).isNotEmpty)
-                    SelectableText(
-                      message['text'] as String,
-                      style: const TextStyle(color: _ink),
-                    ),
-                ],
-              ),
-            ),
-          ),
-        ],
-        if (_sending) ...[
-          const SizedBox(height: 20),
-          const Text('Preparing a reply…', style: TextStyle(color: _muted)),
-        ],
         if (_imageName != null) ...[
           const SizedBox(height: 14),
           InputChip(
@@ -272,36 +306,51 @@ class _HomeworkBuilderState extends State<HomeworkBuilder> {
           const SizedBox(height: 14),
           Text(_error!, style: const TextStyle(color: Colors.red)),
         ],
-        const SizedBox(height: 28),
+        const SizedBox(height: 16),
         TextField(
           controller: _message,
           enabled: !_sending,
           minLines: 1,
-          maxLines: 5,
-          decoration: InputDecoration(
+          maxLines: 4,
+          textInputAction: TextInputAction.send,
+          onSubmitted: (_) => _send(),
+          decoration: const InputDecoration(
             filled: true,
             fillColor: _background,
-            hintText: 'Add a photo or write a message...',
-            prefixIcon: IconButton(
-              tooltip: 'Add photo',
-              onPressed: _sending ? null : _attach,
-              icon: const Icon(Icons.add_photo_alternate_outlined),
-            ),
-            suffixIcon: IconButton(
-              tooltip: 'Send message',
-              onPressed: _sending ? null : _send,
-              icon: const Icon(Icons.send_outlined),
-            ),
-            border: const OutlineInputBorder(
+            hintText: 'Write a message...',
+            border: OutlineInputBorder(
               borderSide: BorderSide.none,
               borderRadius: BorderRadius.all(Radius.circular(14)),
             ),
           ),
         ),
+        const SizedBox(height: 10),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          alignment: WrapAlignment.spaceBetween,
+          children: [
+            TextButton.icon(
+              onPressed: _sending ? null : _attach,
+              icon: const Icon(Icons.attach_file),
+              label: const Text('Attach photo'),
+            ),
+            FilledButton.icon(
+              onPressed: _sending ? null : _send,
+              icon: const Icon(Icons.send),
+              label: const Text('Send'),
+            ),
+          ],
+        ),
       ],
     ),
   );
 }
+
+String _readableText(String text) => text
+    .replaceAllMapped(RegExp(r'\*\*(.+?)\*\*'), (m) => m[1]!)
+    .replaceAll(RegExp(r'^#{1,6}\s+', multiLine: true), '')
+    .replaceAll(RegExp(r'^```[^\n]*$', multiLine: true), '');
 
 class _DraftPanel extends StatelessWidget {
   const _DraftPanel({required this.lessonTitle});
