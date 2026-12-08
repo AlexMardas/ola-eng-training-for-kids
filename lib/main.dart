@@ -1177,7 +1177,7 @@ class _WebLessonCard extends StatelessWidget {
                       borderRadius: BorderRadius.circular(16),
                     ),
                   ),
-                  child: const Text('View materials  ?'),
+                  child: const Text('View materials'),
                 ),
                 _homeworkButton(context, lessonId, lesson, canManageHomework),
               ],
@@ -1209,7 +1209,7 @@ Widget _homeworkButton(
     foregroundColor: ink,
     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
   ),
-  child: const Text('Homework  ?'),
+  child: const Text('Homework'),
 );
 
 void _comingSoon(BuildContext context, String message) =>
@@ -1318,7 +1318,7 @@ class LessonCard extends StatelessWidget {
                     borderRadius: BorderRadius.circular(14),
                   ),
                 ),
-                child: const Text('Materials  ?'),
+                child: const Text('Materials'),
               ),
             ],
           ),

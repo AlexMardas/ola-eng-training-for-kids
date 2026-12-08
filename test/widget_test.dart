@@ -65,7 +65,7 @@ void main() {
     expect(find.text('SATURDAY  •  10:30–12:00'), findsOneWidget);
     expect(find.text('SUNDAY  •  10:30–12:00'), findsOneWidget);
     expect(find.text('Lessons'), findsOneWidget);
-    expect(find.text('Homework  ?'), findsNWidgets(2));
+    expect(find.text('Homework'), findsNWidgets(2));
   });
 
   testWidgets('Homework placeholder reflects the user role', (tester) async {
@@ -116,8 +116,8 @@ void main() {
         ),
       ),
     );
-    expect(find.text('Materials  ?'), findsOneWidget);
-    await tester.tap(find.text('Homework  ?'));
+    expect(find.text('Materials'), findsOneWidget);
+    await tester.tap(find.text('Homework'));
     await tester.pumpAndSettle();
     expect(find.text('Homework builder is coming soon'), findsOneWidget);
     final screen = tester.widget<HomeworkScreen>(find.byType(HomeworkScreen));
