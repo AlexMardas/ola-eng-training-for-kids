@@ -27,7 +27,8 @@ test('sends rules, lesson, conversation and optional photo to the chosen model',
   ]});
   assert.equal(result, 'Draft ready');
   assert.equal(request.model, 'gpt-6-luna');
-  assert.match(request.instructions, /exactly 20/);
+  assert.match(request.instructions, /no fixed count/);
+  assert.match(request.instructions, /number of exercises/);
   assert.equal(request.store, false);
   assert.match(request.instructions, /Do not generate exercises until/);
   assert.equal(request.input[0].content[1].image_url, 'data:image/png;base64,YWJj');

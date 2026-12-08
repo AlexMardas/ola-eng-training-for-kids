@@ -38,7 +38,7 @@ void main() {
     },
   );
   for (final size in [const Size(390, 844), const Size(1200, 900)]) {
-    testWidgets('Homework studio displays the exercise plan at $size', (
+    testWidgets('Homework studio shows chat and publishing status at $size', (
       tester,
     ) async {
       tester.view.physicalSize = size;
@@ -56,12 +56,13 @@ void main() {
       );
       expect(find.text('Create with AI'), findsOneWidget);
       expect(find.text('Present Continuous'), findsOneWidget);
-      await tester.ensureVisible(find.text('Match the pairs'));
-      expect(find.text('0 / 5'), findsNWidgets(4));
+      await tester.ensureVisible(find.text('Publish homework'));
+      expect(find.text('0 / 5'), findsNothing);
+      expect(find.text('Your draft'), findsNothing);
       expect(
         tester
             .widget<FilledButton>(
-              find.widgetWithText(FilledButton, 'Review & publish'),
+              find.widgetWithText(FilledButton, 'Publish homework'),
             )
             .onPressed,
         isNull,
