@@ -1162,11 +1162,6 @@ class _WebLessonCard extends StatelessWidget {
                 fontWeight: FontWeight.bold,
               ),
             ),
-            const SizedBox(height: 12),
-            const Text(
-              'Warsaw time',
-              style: TextStyle(color: muted, fontSize: 15),
-            ),
             const SizedBox(height: 18),
             Wrap(
               spacing: 10,
@@ -1306,11 +1301,6 @@ class LessonCard extends StatelessWidget {
               ),
               SvgPicture.asset(decorationAsset, width: 43, height: 43),
             ],
-          ),
-          const SizedBox(height: 8),
-          const Text(
-            'Warsaw time',
-            style: TextStyle(color: muted, fontSize: 13),
           ),
           const SizedBox(height: 19),
           Wrap(
