@@ -9,9 +9,31 @@ const _ink = Color(0xff253356);
 const _muted = Color(0xff73809b);
 const _blue = Color(0xff596ceb);
 
-class LessonHistoryScreen extends StatelessWidget {
+class LessonHistoryScreen extends StatefulWidget {
   const LessonHistoryScreen({super.key, required this.canManage});
   final bool canManage;
+
+  @override
+  State<LessonHistoryScreen> createState() => _LessonHistoryScreenState();
+}
+
+class _LessonHistoryScreenState extends State<LessonHistoryScreen> {
+  late final LocalWeekController _week;
+
+  @override
+  void initState() {
+    super.initState();
+    _week = LocalWeekController()..addListener(_onWeekChanged);
+  }
+
+  void _onWeekChanged() => setState(() {});
+
+  @override
+  void dispose() {
+    _week.removeListener(_onWeekChanged);
+    _week.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -20,11 +42,12 @@ class LessonHistoryScreen extends StatelessWidget {
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 850),
         child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+          key: ValueKey(_week.weekStart.millisecondsSinceEpoch),
           stream: FirebaseFirestore.instance
               .collection('lessons')
               .where(
                 'scheduledAt',
-                isLessThan: Timestamp.fromDate(localWeekStart(DateTime.now())),
+                isLessThan: Timestamp.fromDate(_week.weekStart),
               )
               .orderBy('scheduledAt', descending: true)
               .snapshots(),
@@ -64,7 +87,7 @@ class LessonHistoryScreen extends StatelessWidget {
                   _HistoryTile(
                     id: doc.id,
                     data: doc.data(),
-                    canManage: canManage,
+                    canManage: widget.canManage,
                   ),
                   const SizedBox(height: 14),
                 ],

@@ -553,24 +553,23 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   late Future<DocumentSnapshot<Map<String, dynamic>>> _data;
-  Timer? _weekTimer;
-  DateTime _weekStart = localWeekStart(DateTime.now());
+  late final LocalWeekController _week;
   bool _showUsers = false;
   @override
   void initState() {
     super.initState();
     _load();
-    _weekTimer = Timer.periodic(const Duration(minutes: 1), (_) {
-      final week = localWeekStart(DateTime.now());
-      if (week != _weekStart) setState(() => _weekStart = week);
-    });
+    _week = LocalWeekController()..addListener(_onWeekChanged);
   }
 
   @override
   void dispose() {
-    _weekTimer?.cancel();
+    _week.removeListener(_onWeekChanged);
+    _week.dispose();
     super.dispose();
   }
+
+  void _onWeekChanged() => setState(() {});
 
   void _load() {
     _data = FirebaseFirestore.instance
@@ -619,15 +618,20 @@ class _HomeScreenState extends State<HomeScreen> {
               final profile = snapshot.data!.data()!;
               final name = (profile['displayName'] as String?) ?? 'friend';
               return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+                key: ValueKey(_week.weekStart.millisecondsSinceEpoch),
                 stream: FirebaseFirestore.instance
                     .collection('lessons')
                     .where(
                       'scheduledAt',
-                      isGreaterThanOrEqualTo: Timestamp.fromDate(_weekStart),
+                      isGreaterThanOrEqualTo: Timestamp.fromDate(
+                        _week.weekStart,
+                      ),
                     )
                     .where(
                       'scheduledAt',
-                      isLessThan: Timestamp.fromDate(nextLocalWeek(_weekStart)),
+                      isLessThan: Timestamp.fromDate(
+                        nextLocalWeek(_week.weekStart),
+                      ),
                     )
                     .orderBy('scheduledAt')
                     .snapshots(),
