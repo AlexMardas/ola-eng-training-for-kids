@@ -1,12 +1,14 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/foundation.dart';
 
 import 'signin_strings.dart';
 import 'admin_users.dart';
 import 'lesson_images.dart';
 import 'lesson_history.dart';
+import 'lesson_schedule.dart';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -550,21 +552,31 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  late Future<List<DocumentSnapshot<Map<String, dynamic>>>> _data;
+  late Future<DocumentSnapshot<Map<String, dynamic>>> _data;
+  Timer? _weekTimer;
+  DateTime _weekStart = localWeekStart(DateTime.now());
   bool _showUsers = false;
   @override
   void initState() {
     super.initState();
     _load();
+    _weekTimer = Timer.periodic(const Duration(minutes: 1), (_) {
+      final week = localWeekStart(DateTime.now());
+      if (week != _weekStart) setState(() => _weekStart = week);
+    });
+  }
+
+  @override
+  void dispose() {
+    _weekTimer?.cancel();
+    super.dispose();
   }
 
   void _load() {
-    final db = FirebaseFirestore.instance;
-    _data = Future.wait([
-      db.collection('users').doc(widget.user.uid).get(),
-      db.collection('lessons').doc('weekly_saturday').get(),
-      db.collection('lessons').doc('weekly_sunday').get(),
-    ]);
+    _data = FirebaseFirestore.instance
+        .collection('users')
+        .doc(widget.user.uid)
+        .get();
   }
 
   @override
@@ -583,7 +595,7 @@ class _HomeScreenState extends State<HomeScreen> {
               }
               if (snapshot.hasError ||
                   !snapshot.hasData ||
-                  snapshot.data!.any((d) => !d.exists)) {
+                  !snapshot.data!.exists) {
                 return Center(
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
@@ -604,140 +616,175 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 );
               }
-              final docs = snapshot.data!;
-              final name =
-                  (docs[0].data()?['displayName'] as String?) ?? 'friend';
-              if (MediaQuery.sizeOf(context).width >= 900) {
-                return DesktopHome(
-                  name: name,
-                  isTeacher: docs[0].data()?['role'] == 'teacher',
-                  isAdmin: widget.user.uid == 'pDQHLHfUCIMtAbI7X226Yatu7tI3',
-                  showUsers: _showUsers,
-                  onSelectHome: () => setState(() => _showUsers = false),
-                  onSelectUsers: () => setState(() => _showUsers = true),
-                  saturday: docs[1].data()!,
-                  sunday: docs[2].data()!,
-                );
-              }
-              return SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(24, 28, 24, 32),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
+              final profile = snapshot.data!.data()!;
+              final name = (profile['displayName'] as String?) ?? 'friend';
+              return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+                stream: FirebaseFirestore.instance
+                    .collection('lessons')
+                    .where(
+                      'scheduledAt',
+                      isGreaterThanOrEqualTo: Timestamp.fromDate(_weekStart),
+                    )
+                    .where(
+                      'scheduledAt',
+                      isLessThan: Timestamp.fromDate(nextLocalWeek(_weekStart)),
+                    )
+                    .orderBy('scheduledAt')
+                    .snapshots(),
+                builder: (context, lessonSnapshot) {
+                  if (lessonSnapshot.hasError) {
+                    return const Center(
+                      child: Text('Could not load your lessons.'),
+                    );
+                  }
+                  if (!lessonSnapshot.hasData) {
+                    return const Center(child: CircularProgressIndicator());
+                  }
+                  final lessons = lessonSnapshot.data!.docs
+                      .map((d) => ScheduledLesson(id: d.id, data: d.data()))
+                      .toList();
+                  if (MediaQuery.sizeOf(context).width >= 900) {
+                    return DesktopHome(
+                      name: name,
+                      isTeacher: profile['role'] == 'teacher',
+                      isAdmin:
+                          widget.user.uid == 'pDQHLHfUCIMtAbI7X226Yatu7tI3',
+                      showUsers: _showUsers,
+                      onSelectHome: () => setState(() => _showUsers = false),
+                      onSelectUsers: () => setState(() => _showUsers = true),
+                      lessons: lessons,
+                    );
+                  }
+                  return SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(24, 28, 24, 32),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Hi, $name!',
-                                style: const TextStyle(
-                                  fontSize: 27,
-                                  fontWeight: FontWeight.bold,
-                                  color: ink,
-                                ),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Hi, $name!',
+                                    style: const TextStyle(
+                                      fontSize: 27,
+                                      fontWeight: FontWeight.bold,
+                                      color: ink,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 5),
+                                  const Text(
+                                    'Ready for a little English adventure?',
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      color: muted,
+                                    ),
+                                  ),
+                                ],
                               ),
-                              const SizedBox(height: 5),
-                              const Text(
-                                'Ready for a little English adventure?',
-                                style: TextStyle(fontSize: 13, color: muted),
-                              ),
-                            ],
+                            ),
+                            _AccountMenu(
+                              name: name,
+                              isAdmin:
+                                  widget.user.uid ==
+                                  'pDQHLHfUCIMtAbI7X226Yatu7tI3',
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 33),
+                        const Text(
+                          'YOUR LESSONS THIS WEEK',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.bold,
+                            color: muted,
                           ),
                         ),
-                        _AccountMenu(
-                          name: name,
-                          isAdmin:
-                              widget.user.uid == 'pDQHLHfUCIMtAbI7X226Yatu7tI3',
+                        const SizedBox(height: 16),
+                        if (lessons.isEmpty)
+                          const Text(
+                            'No lessons scheduled this week.',
+                            style: TextStyle(color: muted),
+                          ),
+                        for (var i = 0; i < lessons.length; i++) ...[
+                          LessonCard(
+                            lesson: lessons[i].data,
+                            lessonId: lessons[i].id,
+                            canManageHomework:
+                                profile['role'] == 'teacher' ||
+                                widget.user.uid ==
+                                    'pDQHLHfUCIMtAbI7X226Yatu7tI3',
+                            isTeacher:
+                                profile['role'] == 'teacher' ||
+                                widget.user.uid ==
+                                    'pDQHLHfUCIMtAbI7X226Yatu7tI3',
+                            color: i.isEven
+                                ? const Color(0xffece8ff)
+                                : const Color(0xffddf5ea),
+                            decorationAsset: i.isEven
+                                ? 'assets/home_saturday.svg'
+                                : 'assets/home_sunday.svg',
+                          ),
+                          const SizedBox(height: 15),
+                        ],
+                        const SizedBox(height: 30),
+                        Material(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(20),
+                          child: ListTile(
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 18,
+                              vertical: 8,
+                            ),
+                            leading: SizedBox(
+                              width: 50,
+                              height: 50,
+                              child: Stack(
+                                alignment: Alignment.center,
+                                children: [
+                                  SvgPicture.asset(
+                                    'assets/home_history.svg',
+                                    width: 50,
+                                    height: 50,
+                                  ),
+                                  const Icon(
+                                    Icons.menu_book_outlined,
+                                    color: ink,
+                                    size: 20,
+                                  ),
+                                ],
+                              ),
+                            ),
+                            title: const Text(
+                              'Lesson history',
+                              style: TextStyle(
+                                color: ink,
+                                fontSize: 17,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            subtitle: const Text(
+                              'Past homework & rule photos',
+                              style: TextStyle(color: muted, fontSize: 12),
+                            ),
+                            trailing: const Icon(
+                              Icons.arrow_forward,
+                              color: blue,
+                            ),
+                            onTap: () => _openLessonHistory(
+                              context,
+                              profile['role'] == 'teacher' ||
+                                  widget.user.uid ==
+                                      'pDQHLHfUCIMtAbI7X226Yatu7tI3',
+                            ),
+                          ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 33),
-                    const Text(
-                      'YOUR LESSONS THIS WEEK',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.bold,
-                        color: muted,
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    LessonCard(
-                      lesson: docs[1].data()!,
-                      lessonId: 'weekly_saturday',
-                      canManageHomework:
-                          docs[0].data()?['role'] == 'teacher' ||
-                          widget.user.uid == 'pDQHLHfUCIMtAbI7X226Yatu7tI3',
-                      isTeacher:
-                          docs[0].data()?['role'] == 'teacher' ||
-                          widget.user.uid == 'pDQHLHfUCIMtAbI7X226Yatu7tI3',
-                      color: const Color(0xffece8ff),
-                      decorationAsset: 'assets/home_saturday.svg',
-                    ),
-                    const SizedBox(height: 15),
-                    LessonCard(
-                      lesson: docs[2].data()!,
-                      lessonId: 'weekly_sunday',
-                      canManageHomework:
-                          docs[0].data()?['role'] == 'teacher' ||
-                          widget.user.uid == 'pDQHLHfUCIMtAbI7X226Yatu7tI3',
-                      isTeacher:
-                          docs[0].data()?['role'] == 'teacher' ||
-                          widget.user.uid == 'pDQHLHfUCIMtAbI7X226Yatu7tI3',
-                      color: const Color(0xffddf5ea),
-                      decorationAsset: 'assets/home_sunday.svg',
-                    ),
-                    const SizedBox(height: 30),
-                    Material(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(20),
-                      child: ListTile(
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 18,
-                          vertical: 8,
-                        ),
-                        leading: SizedBox(
-                          width: 50,
-                          height: 50,
-                          child: Stack(
-                            alignment: Alignment.center,
-                            children: [
-                              SvgPicture.asset(
-                                'assets/home_history.svg',
-                                width: 50,
-                                height: 50,
-                              ),
-                              const Icon(
-                                Icons.menu_book_outlined,
-                                color: ink,
-                                size: 20,
-                              ),
-                            ],
-                          ),
-                        ),
-                        title: const Text(
-                          'Lesson history',
-                          style: TextStyle(
-                            color: ink,
-                            fontSize: 17,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        subtitle: const Text(
-                          'Past homework & rule photos',
-                          style: TextStyle(color: muted, fontSize: 12),
-                        ),
-                        trailing: const Icon(Icons.arrow_forward, color: blue),
-                        onTap: () => _openLessonHistory(
-                          context,
-                          docs[0].data()?['role'] == 'teacher' ||
-                              widget.user.uid == 'pDQHLHfUCIMtAbI7X226Yatu7tI3',
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+                  );
+                },
               );
             },
           ),
@@ -814,8 +861,7 @@ class DesktopHome extends StatelessWidget {
     super.key,
     required this.name,
     required this.isTeacher,
-    required this.saturday,
-    required this.sunday,
+    required this.lessons,
     this.isAdmin = false,
     this.showUsers = false,
     this.onSelectHome,
@@ -827,8 +873,7 @@ class DesktopHome extends StatelessWidget {
   final bool showUsers;
   final VoidCallback? onSelectHome;
   final VoidCallback? onSelectUsers;
-  final Map<String, dynamic> saturday;
-  final Map<String, dynamic> sunday;
+  final List<ScheduledLesson> lessons;
 
   @override
   Widget build(BuildContext context) => Row(
@@ -938,32 +983,36 @@ class DesktopHome extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 16),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          child: _WebLessonCard(
-                            lesson: saturday,
-                            lessonId: 'weekly_saturday',
-                            isTeacher: isTeacher || isAdmin,
-                            canManageHomework: isTeacher || isAdmin,
-                            day: 'SATURDAY',
-                            color: const Color(0xffece8ff),
-                          ),
-                        ),
-                        const SizedBox(width: 20),
-                        Expanded(
-                          child: _WebLessonCard(
-                            lesson: sunday,
-                            lessonId: 'weekly_sunday',
-                            isTeacher: isTeacher || isAdmin,
-                            canManageHomework: isTeacher || isAdmin,
-                            day: 'SUNDAY',
-                            color: const Color(0xffddf5ea),
-                          ),
-                        ),
-                      ],
-                    ),
+                    if (lessons.isEmpty)
+                      const Text(
+                        'No lessons scheduled this week.',
+                        style: TextStyle(color: muted),
+                      )
+                    else
+                      Wrap(
+                        spacing: 20,
+                        runSpacing: 20,
+                        children: [
+                          for (var i = 0; i < lessons.length; i++)
+                            SizedBox(
+                              width:
+                                  (MediaQuery.sizeOf(context).width - 311)
+                                          .clamp(0, 1100) /
+                                      2 -
+                                  10,
+                              child: _WebLessonCard(
+                                lesson: lessons[i].data,
+                                lessonId: lessons[i].id,
+                                isTeacher: isTeacher || isAdmin,
+                                canManageHomework: isTeacher || isAdmin,
+                                day: lessonDay(lessons[i].data),
+                                color: i.isEven
+                                    ? const Color(0xffece8ff)
+                                    : const Color(0xffddf5ea),
+                              ),
+                            ),
+                        ],
+                      ),
                   ],
                 ),
               ),
@@ -1151,7 +1200,7 @@ class _WebLessonCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              '$day  •  ${lesson['startTime']}–${lesson['endTime']}',
+              '$day${lessonDate(lesson)}  •  ${lessonTime(lesson)}',
               style: const TextStyle(
                 color: blue,
                 fontSize: 12,
@@ -1185,6 +1234,12 @@ class _WebLessonCard extends StatelessWidget {
                   child: const Text('View materials'),
                 ),
                 _homeworkButton(context, lessonId, lesson, canManageHomework),
+                if (isTeacher &&
+                    lesson['scheduledAt'] is Timestamp &&
+                    (lesson['scheduledAt'] as Timestamp).toDate().isAfter(
+                      DateTime.now(),
+                    ))
+                  _rescheduleButton(context, lessonId, lesson),
               ],
             ),
           ],
@@ -1216,6 +1271,166 @@ Widget _homeworkButton(
   ),
   child: const Text('Homework'),
 );
+
+Widget _rescheduleButton(
+  BuildContext context,
+  String lessonId,
+  Map<String, dynamic> lesson,
+) => OutlinedButton.icon(
+  onPressed: () => showDialog<void>(
+    context: context,
+    builder: (_) => RescheduleLessonDialog(
+      lessonId: lessonId,
+      initial: (lesson['scheduledAt'] as Timestamp).toDate().toLocal(),
+    ),
+  ),
+  icon: const Icon(Icons.edit_calendar_outlined, size: 18),
+  label: const Text('Edit date & time'),
+);
+
+class RescheduleLessonDialog extends StatefulWidget {
+  const RescheduleLessonDialog({
+    super.key,
+    required this.lessonId,
+    required this.initial,
+  });
+  final String lessonId;
+  final DateTime initial;
+  @override
+  State<RescheduleLessonDialog> createState() => _RescheduleLessonDialogState();
+}
+
+class _RescheduleLessonDialogState extends State<RescheduleLessonDialog> {
+  late DateTime selected;
+  bool saving = false;
+  String? error;
+
+  @override
+  void initState() {
+    super.initState();
+    selected = widget.initial;
+  }
+
+  Future<void> _pickDate() async {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final last = DateTime(2100, 12, 31);
+    final current = DateTime(selected.year, selected.month, selected.day);
+    final chosen = await showDatePicker(
+      context: context,
+      initialDate: current.isBefore(today)
+          ? today
+          : (current.isAfter(last) ? last : current),
+      firstDate: today,
+      lastDate: last,
+    );
+    if (chosen != null && mounted) {
+      setState(() {
+        selected = DateTime(
+          chosen.year,
+          chosen.month,
+          chosen.day,
+          selected.hour,
+          selected.minute,
+        );
+        error = null;
+      });
+    }
+  }
+
+  Future<void> _pickTime() async {
+    final chosen = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(selected),
+    );
+    if (chosen != null && mounted) {
+      setState(() {
+        selected = DateTime(
+          selected.year,
+          selected.month,
+          selected.day,
+          chosen.hour,
+          chosen.minute,
+        );
+        error = null;
+      });
+    }
+  }
+
+  Future<void> _save() async {
+    if (!selected.isAfter(DateTime.now())) {
+      setState(() => error = 'Choose a future date and time.');
+      return;
+    }
+    setState(() {
+      saving = true;
+      error = null;
+    });
+    try {
+      await FirebaseFunctions.instanceFor(region: 'europe-central2')
+          .httpsCallable('rescheduleLesson')
+          .call({
+            'lessonId': widget.lessonId,
+            'scheduledAtMillis': selected.millisecondsSinceEpoch,
+          });
+      if (mounted) Navigator.of(context).pop();
+    } on FirebaseFunctionsException catch (e) {
+      if (mounted) {
+        setState(() => error = e.message ?? 'Could not update the lesson.');
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () => error = 'Could not update the lesson. Please try again.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Edit date & time'),
+    content: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text('Choose a future date and time in your local time zone.'),
+        const SizedBox(height: 12),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.calendar_today_outlined),
+          title: Text(
+            MaterialLocalizations.of(context).formatMediumDate(selected),
+          ),
+          onTap: saving ? null : _pickDate,
+        ),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.access_time),
+          title: Text(
+            MaterialLocalizations.of(context)
+                .formatTimeOfDay(TimeOfDay.fromDateTime(selected)),
+          ),
+          onTap: saving ? null : _pickTime,
+        ),
+        if (error != null)
+          Text(error!, style: const TextStyle(color: Colors.red)),
+      ],
+    ),
+    actions: [
+      TextButton(
+        onPressed: saving ? null : () => Navigator.pop(context),
+        child: const Text('Cancel'),
+      ),
+      FilledButton(
+        onPressed: saving ? null : _save,
+        child: Text(saving ? 'Saving...' : 'Save'),
+      ),
+    ],
+  );
+}
 
 void _openLessonHistory(BuildContext context, bool canManage) {
   Navigator.of(context).push(
@@ -1253,6 +1468,46 @@ void _openLessonImages(
   }
 }
 
+String lessonDay(Map<String, dynamic> lesson) {
+  final scheduledAt = lesson['scheduledAt'];
+  if (scheduledAt is Timestamp) {
+    const days = [
+      'MONDAY',
+      'TUESDAY',
+      'WEDNESDAY',
+      'THURSDAY',
+      'FRIDAY',
+      'SATURDAY',
+      'SUNDAY',
+    ];
+    return days[scheduledAt.toDate().toLocal().weekday - 1];
+  }
+  return lesson['weekday'] == 6 ? 'SATURDAY' : 'SUNDAY';
+}
+
+String lessonTime(Map<String, dynamic> lesson) {
+  String time(DateTime value) {
+    final date = value.toLocal();
+    return '${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
+  }
+
+  final start = lesson['scheduledAt'];
+  final end = lesson['endsAt'];
+  if (start is Timestamp) {
+    return end is Timestamp
+        ? '${time(start.toDate())}–${time(end.toDate())}'
+        : time(start.toDate());
+  }
+  return '${lesson['startTime']}–${lesson['endTime']}';
+}
+
+String lessonDate(Map<String, dynamic> lesson) {
+  final value = lesson['scheduledAt'];
+  if (value is! Timestamp) return '';
+  final date = value.toDate().toLocal();
+  return ' ${date.day.toString().padLeft(2, '0')}.${date.month.toString().padLeft(2, '0')}.${date.year}';
+}
+
 class LessonCard extends StatelessWidget {
   const LessonCard({
     super.key,
@@ -1271,7 +1526,7 @@ class LessonCard extends StatelessWidget {
   final String decorationAsset;
   @override
   Widget build(BuildContext context) {
-    final weekday = lesson['weekday'] == 6 ? 'SATURDAY' : 'SUNDAY';
+    final weekday = lessonDay(lesson);
     return Container(
       padding: const EdgeInsets.all(22),
       decoration: BoxDecoration(
@@ -1289,7 +1544,7 @@ class LessonCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      '$weekday  •  ${lesson['startTime']}–${lesson['endTime']}',
+                      '$weekday${lessonDate(lesson)}  •  ${lessonTime(lesson)}',
                       style: const TextStyle(
                         color: blue,
                         fontSize: 11,
@@ -1329,6 +1584,12 @@ class LessonCard extends StatelessWidget {
                 ),
                 child: const Text('Materials'),
               ),
+              if (isTeacher &&
+                  lesson['scheduledAt'] is Timestamp &&
+                  (lesson['scheduledAt'] as Timestamp).toDate().isAfter(
+                    DateTime.now(),
+                  ))
+                _rescheduleButton(context, lessonId, lesson),
             ],
           ),
         ],

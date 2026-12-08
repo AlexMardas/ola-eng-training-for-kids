@@ -5,7 +5,10 @@ const {initializeApp} = require('firebase-admin/app');
 const {getAuth} = require('firebase-admin/auth');
 const {getFirestore} = require('firebase-admin/firestore');
 const {onObjectFinalized, onObjectDeleted} = require('firebase-functions/v2/storage');
-const {FieldValue} = require('firebase-admin/firestore');
+const {FieldValue, Timestamp} = require('firebase-admin/firestore');
+const {onSchedule} = require('firebase-functions/v2/scheduler');
+const {createHash} = require('node:crypto');
+const {nextWeekend} = require('./default_schedule');
 
 initializeApp();
 const ADMIN_UID = 'pDQHLHfUCIMtAbI7X226Yatu7tI3';
@@ -13,8 +16,53 @@ const REGION = 'europe-central2';
 const auth = getAuth();
 const db = getFirestore();
 
+exports.createDefaultLessons = onSchedule({
+  region: REGION, schedule: 'every 5 minutes', timeZone: 'Europe/Warsaw',
+  maxInstances: 1, concurrency: 1, retryCount: 3,
+}, async () => {
+  await db.runTransaction(async (tx) => {
+    const latest = await tx.get(db.collection('lessons').orderBy('scheduledAt', 'desc'));
+    const initial = latest.empty;
+    const now = new Date();
+    let reference = now;
+    if (!initial) {
+      const last = latest.docs.reduce((a, b) => {
+        const endOf = (doc) => {
+          const end = doc.get('endsAt');
+          const start = doc.get('scheduledAt').toMillis();
+          return end instanceof Timestamp && end.toMillis() > start ? end.toMillis() : start + 90 * 60 * 1000;
+        };
+        return endOf(a) >= endOf(b) ? a : b;
+      });
+      const start = last.get('scheduledAt');
+      const end = last.get('endsAt');
+      if (!(start instanceof Timestamp)) throw new Error('Latest lesson has an invalid scheduledAt');
+      const endMillis = end instanceof Timestamp && end.toMillis() > start.toMillis() ? end.toMillis() : start.toMillis() + 90 * 60 * 1000;
+      if (endMillis > now.getTime()) return;
+      reference = start.toDate();
+    }
+    let weekend = nextWeekend(reference, initial);
+    // Do not fabricate historical lessons if the scheduler was offline.
+    if (weekend[0].start <= now) weekend = nextWeekend(now, true);
+    const legacyRefs = ['weekly_saturday', 'weekly_sunday'].map((id) => db.collection('lessons').doc(id));
+    const legacy = initial ? await Promise.all(legacyRefs.map((ref) => tx.get(ref))) : [];
+    const seed = initial ? 'initial' : reference.toISOString();
+    const cycle = createHash('sha256').update(seed).digest('hex').slice(0, 16);
+    for (let i = 0; i < 2; i++) {
+      const scheduled = {scheduledAt: Timestamp.fromDate(weekend[i].start), endsAt: Timestamp.fromDate(weekend[i].end)};
+      if (initial && legacy[i].exists) {
+        // Keep the existing document ID and its associated images intact.
+        tx.update(legacyRefs[i], scheduled);
+      } else {
+        const ref = db.collection('lessons').doc(`auto_${cycle}_${weekend[i].date}`);
+        tx.create(ref, {...scheduled, title: i === 0 ? 'Saturday lesson' : 'Sunday lesson'});
+      }
+    }
+  });
+});
+
 async function notifyMaterialChange(event) {
-  const match = /^lesson_images\/(weekly_saturday|weekly_sunday)\/[0-4]$/.exec(event.data.name || '');
+  const match = /^lesson_images\/([^/]+)\/[0-4]$/.exec(event.data.name || '');
   if (!match) return;
   await db.collection('lesson_materials').doc(match[1]).set({updatedAt: FieldValue.serverTimestamp()}, {merge: true});
 }
@@ -28,6 +76,39 @@ function authorize(request) {
   }
 }
 
+exports.rescheduleLesson = onCall({region: REGION, maxInstances: 3}, async (request) => {
+  if (!request.auth) throw new HttpsError('unauthenticated', 'Sign in required.');
+  const {lessonId, scheduledAtMillis} = request.data || {};
+  if (typeof lessonId !== 'string' || !lessonId || lessonId.includes('/') ||
+      !Number.isSafeInteger(scheduledAtMillis) || scheduledAtMillis > 253402300799999) {
+    throw new HttpsError('invalid-argument', 'Choose a valid lesson date and time.');
+  }
+  const profileRef = db.collection('users').doc(request.auth.uid);
+  const lessonRef = db.collection('lessons').doc(lessonId);
+  await db.runTransaction(async (tx) => {
+    const [profile, lesson] = await Promise.all([tx.get(profileRef), tx.get(lessonRef)]);
+    const user = profile.data();
+    if (!user || user.isActive !== true || (user.role !== 'teacher' && request.auth.uid !== ADMIN_UID)) {
+      throw new HttpsError('permission-denied', 'Teacher or administrator access required.');
+    }
+    if (!lesson.exists) throw new HttpsError('not-found', 'Lesson not found.');
+    const oldStart = lesson.get('scheduledAt');
+    const now = Date.now();
+    if (!(oldStart instanceof Timestamp)) throw new HttpsError('failed-precondition', 'Lesson has no scheduled date.');
+    if (oldStart.toMillis() <= now) throw new HttpsError('failed-precondition', 'Past lessons cannot be rescheduled.');
+    if (scheduledAtMillis <= now) throw new HttpsError('invalid-argument', 'Choose a future date and time.');
+    const oldEnd = lesson.get('endsAt');
+    const updates = {scheduledAt: Timestamp.fromMillis(scheduledAtMillis)};
+    if (oldEnd instanceof Timestamp && oldEnd.toMillis() > oldStart.toMillis()) {
+      const endMillis = scheduledAtMillis + oldEnd.toMillis() - oldStart.toMillis();
+      if (endMillis > 253402300799999) throw new HttpsError('invalid-argument', 'Lesson end is out of range.');
+      updates.endsAt = Timestamp.fromMillis(endMillis);
+    }
+    tx.update(lessonRef, updates);
+  });
+  return {ok: true};
+});
+
 exports.listLessonHistoryStudents = onCall({region: REGION, maxInstances: 3}, async (request) => {
   if (!request.auth) throw new HttpsError('unauthenticated', 'Sign in required.');
   const profile = await db.collection('users').doc(request.auth.uid).get();
@@ -39,7 +120,7 @@ exports.listLessonHistoryStudents = onCall({region: REGION, maxInstances: 3}, as
   if (typeof lessonId !== 'string' || !lessonId || lessonId.includes('/')) {
     throw new HttpsError('invalid-argument', 'A valid past lesson is required.');
   }
-  if (!(await db.collection('lesson_history').doc(lessonId).get()).exists) {
+  if (!(await db.collection('lessons').doc(lessonId).get()).exists) {
     throw new HttpsError('not-found', 'Past lesson not found.');
   }
   const students = await db.collection('users').where('role', '==', 'student').get();

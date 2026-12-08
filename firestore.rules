@@ -19,13 +19,11 @@ service cloud.firestore {
       allow read: if activeUser();
     }
     match /lessons/{lessonId} {
-      allow get: if activeUser() && lessonId in ['weekly_saturday', 'weekly_sunday'];
+      allow read: if activeUser();
     }
     match /lesson_materials/{lessonId} {
-      allow get: if activeUser() && lessonId in ['weekly_saturday', 'weekly_sunday'];
-    }
-    match /lesson_history/{lessonId} {
-      allow read: if activeUser();
+      allow get: if activeUser() && (lessonId in ['weekly_saturday', 'weekly_sunday'] ||
+        exists(/databases/$(database)/documents/lessons/$(lessonId)));
     }
   }
 }

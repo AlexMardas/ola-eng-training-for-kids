@@ -10,14 +10,14 @@ service firebase.storage {
     function canManageMaterials() {
       return active() && (user().data.role == 'teacher' || request.auth.uid == 'pDQHLHfUCIMtAbI7X226Yatu7tI3');
     }
-    match /lesson_images/{lessonId}/{slot} {
-      allow get: if active() && lessonId in ['weekly_saturday', 'weekly_sunday'] && slot.matches('[0-4]');
-      allow create: if resource == null && canManageMaterials() && lessonId in ['weekly_saturday', 'weekly_sunday'] && slot.matches('[0-4]') && request.resource.contentType.matches('image/.*');
-      allow delete: if canManageMaterials() && lessonId in ['weekly_saturday', 'weekly_sunday'] && slot.matches('[0-4]');
+    function validLesson(lessonId) {
+      return lessonId in ['weekly_saturday', 'weekly_sunday'] ||
+        firestore.exists(/databases/(default)/documents/lessons/$(lessonId));
     }
-    match /archived_lesson_images/{lessonId}/{slot} {
-      allow get: if active() && slot.matches('[0-4]') &&
-        firestore.exists(/databases/(default)/documents/lesson_history/$(lessonId));
+    match /lesson_images/{lessonId}/{slot} {
+      allow get: if active() && validLesson(lessonId) && slot.matches('[0-4]');
+      allow create: if resource == null && canManageMaterials() && validLesson(lessonId) && slot.matches('[0-4]') && request.resource.contentType.matches('image/.*');
+      allow delete: if canManageMaterials() && validLesson(lessonId) && slot.matches('[0-4]');
     }
   }
 }

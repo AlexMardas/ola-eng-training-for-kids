@@ -1,9 +1,46 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:homeworkforkidsola/main.dart';
+import 'package:homeworkforkidsola/lesson_schedule.dart';
 import 'package:homeworkforkidsola/lesson_history.dart';
 
 void main() {
+  testWidgets('Only a teacher sees date editing on a future lesson', (
+    tester,
+  ) async {
+    final lesson = {
+      'weekday': 6,
+      'scheduledAt': Timestamp.fromDate(
+        DateTime.now().add(const Duration(days: 3)),
+      ),
+      'title': 'Past Simple',
+    };
+    Widget card(bool teacher) => MaterialApp(
+      home: Scaffold(
+        body: LessonCard(
+          lessonId: 'lesson-1',
+          isTeacher: teacher,
+          lesson: lesson,
+          color: const Color(0xffece8ff),
+          decorationAsset: 'assets/home_saturday.svg',
+        ),
+      ),
+    );
+    await tester.pumpWidget(card(false));
+    expect(find.text('Edit date & time'), findsNothing);
+    await tester.pumpWidget(card(true));
+    expect(find.text('Edit date & time'), findsOneWidget);
+    await tester.tap(find.text('Edit date & time'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Choose a future date and time in your local time zone.'),
+      findsOneWidget,
+    );
+    await tester.tap(find.byIcon(Icons.calendar_today_outlined));
+    await tester.pumpAndSettle();
+    expect(find.byType(DatePickerDialog), findsOneWidget);
+  });
   testWidgets('Past lessons show materials and no homework builder', (
     tester,
   ) async {
@@ -87,8 +124,16 @@ void main() {
           body: DesktopHome(
             name: 'Vasilisa',
             isTeacher: false,
-            saturday: lesson,
-            sunday: lesson,
+            lessons: [
+              ScheduledLesson(
+                id: 'weekly_saturday',
+                data: {...lesson, 'weekday': 6},
+              ),
+              ScheduledLesson(
+                id: 'weekly_sunday',
+                data: {...lesson, 'weekday': 7},
+              ),
+            ],
           ),
         ),
       ),
@@ -120,8 +165,16 @@ void main() {
             name: 'Admin',
             isTeacher: false,
             isAdmin: true,
-            saturday: lesson,
-            sunday: lesson,
+            lessons: [
+              ScheduledLesson(
+                id: 'weekly_saturday',
+                data: {...lesson, 'weekday': 6},
+              ),
+              ScheduledLesson(
+                id: 'weekly_sunday',
+                data: {...lesson, 'weekday': 7},
+              ),
+            ],
           ),
         ),
       ),

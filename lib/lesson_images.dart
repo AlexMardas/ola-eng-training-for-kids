@@ -33,9 +33,8 @@ class _LessonImagesScreenState extends State<LessonImagesScreen> {
   StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _changes;
   int _loadVersion = 0;
 
-  Reference _slot(int index) => storage.ref(
-    '${widget.archived ? 'archived_lesson_images' : 'lesson_images'}/${widget.lessonId}/$index',
-  );
+  Reference _slot(int index) =>
+      storage.ref('lesson_images/${widget.lessonId}/$index');
 
   @override
   void initState() {

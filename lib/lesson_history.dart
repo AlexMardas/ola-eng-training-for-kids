@@ -3,6 +3,7 @@ import 'package:cloud_functions/cloud_functions.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'lesson_images.dart';
+import 'lesson_schedule.dart';
 
 const _ink = Color(0xff253356);
 const _muted = Color(0xff73809b);
@@ -20,8 +21,12 @@ class LessonHistoryScreen extends StatelessWidget {
         constraints: const BoxConstraints(maxWidth: 850),
         child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
           stream: FirebaseFirestore.instance
-              .collection('lesson_history')
-              .orderBy('occurredAt', descending: true)
+              .collection('lessons')
+              .where(
+                'scheduledAt',
+                isLessThan: Timestamp.fromDate(localWeekStart(DateTime.now())),
+              )
+              .orderBy('scheduledAt', descending: true)
               .snapshots(),
           builder: (context, snapshot) {
             if (snapshot.hasError) {
@@ -84,7 +89,7 @@ class _HistoryTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final date = (data['occurredAt'] as Timestamp).toDate();
+    final date = (data['scheduledAt'] as Timestamp).toDate().toLocal();
     final title = data['title'] as String? ?? 'Lesson';
     return Material(
       color: Colors.white,

@@ -1,11 +1,17 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const {listManagedUsers, manageUser, listLessonHistoryStudents} = require('./index');
+const {listManagedUsers, manageUser, listLessonHistoryStudents, rescheduleLesson} = require('./index');
 
 const admin = {uid: 'pDQHLHfUCIMtAbI7X226Yatu7tI3'};
 
 test('student history list requires authentication', async () => {
   await assert.rejects(listLessonHistoryStudents.run({data: {lessonId: 'lesson'}}), {code: 'unauthenticated'});
+});
+
+test('rescheduling rejects unauthenticated and malformed requests', async () => {
+  await assert.rejects(rescheduleLesson.run({data: {}}), {code: 'unauthenticated'});
+  await assert.rejects(rescheduleLesson.run({auth: admin, data: {lessonId: '../x', scheduledAtMillis: Date.now() + 100000}}), {code: 'invalid-argument'});
+  await assert.rejects(rescheduleLesson.run({auth: admin, data: {lessonId: 'lesson', scheduledAtMillis: 'tomorrow'}}), {code: 'invalid-argument'});
 });
 
 test('only the configured administrator can manage users', async () => {
