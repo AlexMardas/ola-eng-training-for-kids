@@ -668,7 +668,9 @@ class _HomeScreenState extends State<HomeScreen> {
                       canManageHomework:
                           docs[0].data()?['role'] == 'teacher' ||
                           widget.user.uid == 'pDQHLHfUCIMtAbI7X226Yatu7tI3',
-                      isTeacher: docs[0].data()?['role'] == 'teacher',
+                      isTeacher:
+                          docs[0].data()?['role'] == 'teacher' ||
+                          widget.user.uid == 'pDQHLHfUCIMtAbI7X226Yatu7tI3',
                       color: const Color(0xffece8ff),
                       decorationAsset: 'assets/home_saturday.svg',
                     ),
@@ -679,7 +681,9 @@ class _HomeScreenState extends State<HomeScreen> {
                       canManageHomework:
                           docs[0].data()?['role'] == 'teacher' ||
                           widget.user.uid == 'pDQHLHfUCIMtAbI7X226Yatu7tI3',
-                      isTeacher: docs[0].data()?['role'] == 'teacher',
+                      isTeacher:
+                          docs[0].data()?['role'] == 'teacher' ||
+                          widget.user.uid == 'pDQHLHfUCIMtAbI7X226Yatu7tI3',
                       color: const Color(0xffddf5ea),
                       decorationAsset: 'assets/home_sunday.svg',
                     ),
@@ -940,7 +944,7 @@ class DesktopHome extends StatelessWidget {
                           child: _WebLessonCard(
                             lesson: saturday,
                             lessonId: 'weekly_saturday',
-                            isTeacher: isTeacher,
+                            isTeacher: isTeacher || isAdmin,
                             canManageHomework: isTeacher || isAdmin,
                             day: 'SATURDAY',
                             color: const Color(0xffece8ff),
@@ -951,7 +955,7 @@ class DesktopHome extends StatelessWidget {
                           child: _WebLessonCard(
                             lesson: sunday,
                             lessonId: 'weekly_sunday',
-                            isTeacher: isTeacher,
+                            isTeacher: isTeacher || isAdmin,
                             canManageHomework: isTeacher || isAdmin,
                             day: 'SUNDAY',
                             color: const Color(0xffddf5ea),

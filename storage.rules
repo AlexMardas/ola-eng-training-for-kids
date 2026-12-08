@@ -7,13 +7,13 @@ service firebase.storage {
     function active() {
       return request.auth != null && user().data.isActive == true;
     }
-    function teacher() {
-      return active() && user().data.role == 'teacher';
+    function canManageMaterials() {
+      return active() && (user().data.role == 'teacher' || request.auth.uid == 'pDQHLHfUCIMtAbI7X226Yatu7tI3');
     }
     match /lesson_images/{lessonId}/{slot} {
       allow get: if active() && lessonId in ['weekly_saturday', 'weekly_sunday'] && slot.matches('[0-4]');
-      allow create: if resource == null && teacher() && lessonId in ['weekly_saturday', 'weekly_sunday'] && slot.matches('[0-4]') && request.resource.contentType.matches('image/.*');
-      allow delete: if teacher() && lessonId in ['weekly_saturday', 'weekly_sunday'] && slot.matches('[0-4]');
+      allow create: if resource == null && canManageMaterials() && lessonId in ['weekly_saturday', 'weekly_sunday'] && slot.matches('[0-4]') && request.resource.contentType.matches('image/.*');
+      allow delete: if canManageMaterials() && lessonId in ['weekly_saturday', 'weekly_sunday'] && slot.matches('[0-4]');
     }
   }
 }
