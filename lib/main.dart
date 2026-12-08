@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'signin_strings.dart';
 import 'admin_users.dart';
 import 'lesson_images.dart';
+import 'lesson_history.dart';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -728,9 +729,10 @@ class _HomeScreenState extends State<HomeScreen> {
                           style: TextStyle(color: muted, fontSize: 12),
                         ),
                         trailing: const Icon(Icons.arrow_forward, color: blue),
-                        onTap: () => _comingSoon(
+                        onTap: () => _openLessonHistory(
                           context,
-                          'Lesson history is coming soon.',
+                          docs[0].data()?['role'] == 'teacher' ||
+                              widget.user.uid == 'pDQHLHfUCIMtAbI7X226Yatu7tI3',
                         ),
                       ),
                     ),
@@ -866,8 +868,7 @@ class DesktopHome extends StatelessWidget {
             _WebMenuItem(
               icon: Icons.menu_book_rounded,
               label: 'Lessons',
-              onTap: () =>
-                  _comingSoon(context, 'Lesson history is coming soon.'),
+              onTap: () => _openLessonHistory(context, isTeacher || isAdmin),
             ),
             _WebMenuItem(
               icon: Icons.settings_outlined,
@@ -1216,9 +1217,13 @@ Widget _homeworkButton(
   child: const Text('Homework'),
 );
 
-void _comingSoon(BuildContext context, String message) =>
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(message)));
+void _openLessonHistory(BuildContext context, bool canManage) {
+  Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => LessonHistoryScreen(canManage: canManage),
+    ),
+  );
+}
 
 void _openLessonImages(
   BuildContext context,

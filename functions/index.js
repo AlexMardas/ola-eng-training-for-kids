@@ -28,17 +28,39 @@ function authorize(request) {
   }
 }
 
+exports.listLessonHistoryStudents = onCall({region: REGION, maxInstances: 3}, async (request) => {
+  if (!request.auth) throw new HttpsError('unauthenticated', 'Sign in required.');
+  const profile = await db.collection('users').doc(request.auth.uid).get();
+  const user = profile.data();
+  if (!user || user.isActive !== true || (user.role !== 'teacher' && request.auth.uid !== ADMIN_UID)) {
+    throw new HttpsError('permission-denied', 'Teacher or administrator access required.');
+  }
+  const lessonId = request.data?.lessonId;
+  if (typeof lessonId !== 'string' || !lessonId || lessonId.includes('/')) {
+    throw new HttpsError('invalid-argument', 'A valid past lesson is required.');
+  }
+  if (!(await db.collection('lesson_history').doc(lessonId).get()).exists) {
+    throw new HttpsError('not-found', 'Past lesson not found.');
+  }
+  const students = await db.collection('users').where('role', '==', 'student').get();
+  return {students: students.docs.map((doc) => ({uid: doc.id, displayName: doc.data().displayName || 'Student'}))};
+});
+
 exports.listManagedUsers = onCall({region: REGION, maxInstances: 3}, async (request) => {
   authorize(request);
   const snapshot = await db.collection('users').get();
-  return {users: await Promise.all(snapshot.docs.map(async (doc) => {
+  const users = await Promise.all(snapshot.docs.map(async (doc) => {
     const data = doc.data();
-    let email = data.email || '';
-    if (!email) {
-      try { email = (await auth.getUser(doc.id)).email || ''; } catch (_) { /* Missing auth account. */ }
+    let account;
+    try {
+      account = await auth.getUser(doc.id);
+    } catch (error) {
+      if (error.code === 'auth/user-not-found') return null;
+      throw error;
     }
-    return {uid: doc.id, displayName: data.displayName || '', email, role: data.role || 'student', isActive: data.isActive === true};
-  }))};
+    return {uid: doc.id, displayName: data.displayName || '', email: account.email || data.email || '', role: data.role || 'student', isActive: data.isActive === true};
+  }));
+  return {users: users.filter(Boolean)};
 });
 
 exports.manageUser = onCall({region: REGION, maxInstances: 3}, async (request) => {

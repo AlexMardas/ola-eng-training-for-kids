@@ -13,10 +13,12 @@ class LessonImagesScreen extends StatefulWidget {
     required this.lessonId,
     required this.title,
     required this.isTeacher,
+    this.archived = false,
   });
   final String lessonId;
   final String title;
   final bool isTeacher;
+  final bool archived;
 
   @override
   State<LessonImagesScreen> createState() => _LessonImagesScreenState();
@@ -31,12 +33,17 @@ class _LessonImagesScreenState extends State<LessonImagesScreen> {
   StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _changes;
   int _loadVersion = 0;
 
-  Reference _slot(int index) =>
-      storage.ref('lesson_images/${widget.lessonId}/$index');
+  Reference _slot(int index) => storage.ref(
+    '${widget.archived ? 'archived_lesson_images' : 'lesson_images'}/${widget.lessonId}/$index',
+  );
 
   @override
   void initState() {
     super.initState();
+    if (widget.archived) {
+      _load();
+      return;
+    }
     _changes = FirebaseFirestore.instance
         .collection('lesson_materials')
         .doc(widget.lessonId)
@@ -194,7 +201,7 @@ class _LessonImagesScreenState extends State<LessonImagesScreen> {
                     ),
                   ),
                 ),
-                if (widget.isTeacher)
+                if (widget.isTeacher && !widget.archived)
                   FilledButton.icon(
                     onPressed: loading || busy || images.length >= 5
                         ? null
@@ -225,7 +232,7 @@ class _LessonImagesScreenState extends State<LessonImagesScreen> {
                 child: _ImageCard(
                   key: ValueKey('${image.fullPath}:$_loadVersion'),
                   reference: image,
-                  canDelete: widget.isTeacher && !busy,
+                  canDelete: widget.isTeacher && !widget.archived && !busy,
                   onDelete: () => _delete(image),
                 ),
               ),

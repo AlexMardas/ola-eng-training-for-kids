@@ -1,8 +1,41 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:homeworkforkidsola/main.dart';
+import 'package:homeworkforkidsola/lesson_history.dart';
 
 void main() {
+  testWidgets('Past lessons show materials and no homework builder', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PastLessonScreen(
+          id: 'lesson-1',
+          title: 'Past Simple',
+          date: DateTime(2026, 12, 6),
+        ),
+      ),
+    );
+    expect(find.text('Past Simple'), findsOneWidget);
+    expect(find.text('Lesson materials'), findsOneWidget);
+    expect(find.text('Past homework'), findsOneWidget);
+    expect(find.text('Homework builder'), findsNothing);
+  });
+
+  testWidgets('Teachers can open the student homework list', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PastLessonScreen(
+          id: 'lesson-1',
+          title: 'Past Simple',
+          date: DateTime(2026, 12, 6),
+          canManage: true,
+        ),
+      ),
+    );
+    expect(find.text('Students’ homework'), findsOneWidget);
+    expect(find.text('Homework builder'), findsNothing);
+  });
   testWidgets('Sign in requires login and password', (tester) async {
     await tester.pumpWidget(const MaterialApp(home: SignInScreen()));
     await tester.ensureVisible(find.text('Let’s go  →'));
@@ -66,6 +99,38 @@ void main() {
     expect(find.text('SUNDAY  •  10:30–12:00'), findsOneWidget);
     expect(find.text('Lessons'), findsOneWidget);
     expect(find.text('Homework'), findsNWidgets(2));
+  });
+
+  testWidgets('Admin opens the teacher homework screen from a lesson', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1200, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    const lesson = {
+      'startTime': '10:30',
+      'endTime': '12:00',
+      'title': 'Past Simple',
+    };
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: DesktopHome(
+            name: 'Admin',
+            isTeacher: false,
+            isAdmin: true,
+            saturday: lesson,
+            sunday: lesson,
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Homework').first);
+    await tester.pumpAndSettle();
+    final screen = tester.widget<HomeworkScreen>(find.byType(HomeworkScreen));
+    expect(screen.canManage, isTrue);
+    expect(screen.lessonId, 'weekly_saturday');
   });
 
   testWidgets('Homework placeholder reflects the user role', (tester) async {

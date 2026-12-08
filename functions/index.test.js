@@ -1,8 +1,12 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const {listManagedUsers, manageUser} = require('./index');
+const {listManagedUsers, manageUser, listLessonHistoryStudents} = require('./index');
 
 const admin = {uid: 'pDQHLHfUCIMtAbI7X226Yatu7tI3'};
+
+test('student history list requires authentication', async () => {
+  await assert.rejects(listLessonHistoryStudents.run({data: {lessonId: 'lesson'}}), {code: 'unauthenticated'});
+});
 
 test('only the configured administrator can manage users', async () => {
   for (const fn of [listManagedUsers, manageUser]) {

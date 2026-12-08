@@ -15,5 +15,9 @@ service firebase.storage {
       allow create: if resource == null && canManageMaterials() && lessonId in ['weekly_saturday', 'weekly_sunday'] && slot.matches('[0-4]') && request.resource.contentType.matches('image/.*');
       allow delete: if canManageMaterials() && lessonId in ['weekly_saturday', 'weekly_sunday'] && slot.matches('[0-4]');
     }
+    match /archived_lesson_images/{lessonId}/{slot} {
+      allow get: if active() && slot.matches('[0-4]') &&
+        firestore.exists(/databases/(default)/documents/lesson_history/$(lessonId));
+    }
   }
 }

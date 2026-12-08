@@ -24,5 +24,8 @@ service cloud.firestore {
     match /lesson_materials/{lessonId} {
       allow get: if activeUser() && lessonId in ['weekly_saturday', 'weekly_sunday'];
     }
+    match /lesson_history/{lessonId} {
+      allow read: if activeUser();
+    }
   }
 }
