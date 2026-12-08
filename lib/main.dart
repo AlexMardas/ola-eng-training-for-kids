@@ -665,6 +665,9 @@ class _HomeScreenState extends State<HomeScreen> {
                     LessonCard(
                       lesson: docs[1].data()!,
                       lessonId: 'weekly_saturday',
+                      canManageHomework:
+                          docs[0].data()?['role'] == 'teacher' ||
+                          widget.user.uid == 'pDQHLHfUCIMtAbI7X226Yatu7tI3',
                       isTeacher: docs[0].data()?['role'] == 'teacher',
                       color: const Color(0xffece8ff),
                       decorationAsset: 'assets/home_saturday.svg',
@@ -673,6 +676,9 @@ class _HomeScreenState extends State<HomeScreen> {
                     LessonCard(
                       lesson: docs[2].data()!,
                       lessonId: 'weekly_sunday',
+                      canManageHomework:
+                          docs[0].data()?['role'] == 'teacher' ||
+                          widget.user.uid == 'pDQHLHfUCIMtAbI7X226Yatu7tI3',
                       isTeacher: docs[0].data()?['role'] == 'teacher',
                       color: const Color(0xffddf5ea),
                       decorationAsset: 'assets/home_sunday.svg',
@@ -935,6 +941,7 @@ class DesktopHome extends StatelessWidget {
                             lesson: saturday,
                             lessonId: 'weekly_saturday',
                             isTeacher: isTeacher,
+                            canManageHomework: isTeacher || isAdmin,
                             day: 'SATURDAY',
                             color: const Color(0xffece8ff),
                           ),
@@ -945,6 +952,7 @@ class DesktopHome extends StatelessWidget {
                             lesson: sunday,
                             lessonId: 'weekly_sunday',
                             isTeacher: isTeacher,
+                            canManageHomework: isTeacher || isAdmin,
                             day: 'SUNDAY',
                             color: const Color(0xffddf5ea),
                           ),
@@ -957,6 +965,99 @@ class DesktopHome extends StatelessWidget {
       ),
     ],
   );
+}
+
+class HomeworkScreen extends StatelessWidget {
+  const HomeworkScreen({
+    super.key,
+    required this.canManage,
+    required this.lessonId,
+    required this.lessonTitle,
+    this.embedded = false,
+  });
+
+  final bool canManage;
+  final String lessonId;
+  final String lessonTitle;
+  final bool embedded;
+
+  @override
+  Widget build(BuildContext context) {
+    final content = SingleChildScrollView(
+      padding: EdgeInsets.fromLTRB(
+        embedded ? 40 : 24,
+        32,
+        embedded ? 36 : 24,
+        40,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            canManage ? 'Homework builder' : 'Homework',
+            style: const TextStyle(
+              color: ink,
+              fontSize: 28,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            lessonTitle,
+            style: const TextStyle(color: blue, fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            canManage
+                ? 'Create and manage homework for your students.'
+                : 'Your assignments and quizzes will appear here.',
+            style: const TextStyle(color: muted, fontSize: 15),
+          ),
+          const SizedBox(height: 28),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(24),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const CircleAvatar(
+                  backgroundColor: Color(0xffece8ff),
+                  child: Icon(Icons.assignment_outlined, color: blue),
+                ),
+                const SizedBox(height: 18),
+                Text(
+                  canManage
+                      ? 'Homework builder is coming soon'
+                      : 'No homework yet',
+                  style: const TextStyle(
+                    color: ink,
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  canManage
+                      ? 'You will be able to create assignments and quizzes here.'
+                      : 'When your teacher shares an assignment, you can view it and complete its quizzes here.',
+                  style: const TextStyle(color: muted, height: 1.5),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+    if (embedded) return content;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Homework')),
+      body: SafeArea(child: content),
+    );
+  }
 }
 
 class _WebMenuItem extends StatelessWidget {
@@ -1002,17 +1103,19 @@ class _WebLessonCard extends StatelessWidget {
     required this.lesson,
     required this.lessonId,
     required this.isTeacher,
+    this.canManageHomework = false,
     required this.day,
     required this.color,
   });
   final Map<String, dynamic> lesson;
   final String lessonId;
   final bool isTeacher;
+  final bool canManageHomework;
   final String day;
   final Color color;
   @override
   Widget build(BuildContext context) => Container(
-    height: 235,
+    constraints: const BoxConstraints(minHeight: 235),
     padding: const EdgeInsets.all(24),
     decoration: BoxDecoration(
       color: color,
@@ -1039,6 +1142,7 @@ class _WebLessonCard extends StatelessWidget {
           ),
         ),
         Column(
+          mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
@@ -1063,22 +1167,25 @@ class _WebLessonCard extends StatelessWidget {
               'Warsaw time',
               style: TextStyle(color: muted, fontSize: 15),
             ),
-            const Spacer(),
-            SizedBox(
-              width: 210,
-              height: 48,
-              child: FilledButton(
-                onPressed: () =>
-                    _openLessonImages(context, lessonId, lesson, isTeacher),
-                style: FilledButton.styleFrom(
-                  backgroundColor: blue,
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
+            const SizedBox(height: 18),
+            Wrap(
+              spacing: 10,
+              runSpacing: 8,
+              children: [
+                FilledButton(
+                  onPressed: () =>
+                      _openLessonImages(context, lessonId, lesson, isTeacher),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: blue,
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                    ),
                   ),
+                  child: const Text('View materials  ?'),
                 ),
-                child: const Text('View materials  →'),
-              ),
+                _homeworkButton(context, lessonId, lesson, canManageHomework),
+              ],
             ),
           ],
         ),
@@ -1086,6 +1193,29 @@ class _WebLessonCard extends StatelessWidget {
     ),
   );
 }
+
+Widget _homeworkButton(
+  BuildContext context,
+  String lessonId,
+  Map<String, dynamic> lesson,
+  bool canManage,
+) => FilledButton(
+  onPressed: () => Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => HomeworkScreen(
+        canManage: canManage,
+        lessonId: lessonId,
+        lessonTitle: lesson['title'] as String,
+      ),
+    ),
+  ),
+  style: FilledButton.styleFrom(
+    backgroundColor: Colors.white,
+    foregroundColor: ink,
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+  ),
+  child: const Text('Homework  ?'),
+);
 
 void _comingSoon(BuildContext context, String message) =>
     ScaffoldMessenger.of(context)
@@ -1125,12 +1255,14 @@ class LessonCard extends StatelessWidget {
     required this.lesson,
     required this.lessonId,
     required this.isTeacher,
+    this.canManageHomework = false,
     required this.color,
     required this.decorationAsset,
   });
   final Map<String, dynamic> lesson;
   final String lessonId;
   final bool isTeacher;
+  final bool canManageHomework;
   final Color color;
   final String decorationAsset;
   @override
@@ -1181,24 +1313,24 @@ class LessonCard extends StatelessWidget {
             style: TextStyle(color: muted, fontSize: 13),
           ),
           const SizedBox(height: 19),
-          SizedBox(
-            width: 181,
-            height: 43,
-            child: FilledButton(
-              onPressed: () =>
-                  _openLessonImages(context, lessonId, lesson, isTeacher),
-              style: FilledButton.styleFrom(
-                backgroundColor: Colors.white,
-                foregroundColor: ink,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
+          Wrap(
+            spacing: 10,
+            runSpacing: 8,
+            children: [
+              _homeworkButton(context, lessonId, lesson, canManageHomework),
+              FilledButton(
+                onPressed: () =>
+                    _openLessonImages(context, lessonId, lesson, isTeacher),
+                style: FilledButton.styleFrom(
+                  backgroundColor: Colors.white,
+                  foregroundColor: ink,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
                 ),
+                child: const Text('Materials  ?'),
               ),
-              child: const Text(
-                'View materials   →',
-                style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
-              ),
-            ),
+            ],
           ),
         ],
       ),

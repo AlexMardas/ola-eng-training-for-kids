@@ -65,5 +65,63 @@ void main() {
     expect(find.text('SATURDAY  •  10:30–12:00'), findsOneWidget);
     expect(find.text('SUNDAY  •  10:30–12:00'), findsOneWidget);
     expect(find.text('Lessons'), findsOneWidget);
+    expect(find.text('Homework  ?'), findsNWidgets(2));
+  });
+
+  testWidgets('Homework placeholder reflects the user role', (tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: HomeworkScreen(
+          canManage: false,
+          lessonId: 'saturday',
+          lessonTitle: 'Past Simple',
+        ),
+      ),
+    );
+    expect(find.text('No homework yet'), findsOneWidget);
+    expect(find.text('Homework builder is coming soon'), findsNothing);
+
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: HomeworkScreen(
+          canManage: true,
+          lessonId: 'saturday',
+          lessonTitle: 'Past Simple',
+        ),
+      ),
+    );
+    expect(find.text('Homework builder is coming soon'), findsOneWidget);
+    expect(find.text('No homework yet'), findsNothing);
+  });
+
+  testWidgets('Lesson homework opens the selected lesson for a teacher', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: LessonCard(
+            lessonId: 'weekly_saturday',
+            isTeacher: true,
+            canManageHomework: true,
+            lesson: {
+              'weekday': 6,
+              'startTime': '10:30',
+              'endTime': '12:00',
+              'title': 'Past Simple',
+            },
+            color: Color(0xffece8ff),
+            decorationAsset: 'assets/home_saturday.svg',
+          ),
+        ),
+      ),
+    );
+    expect(find.text('Materials  ?'), findsOneWidget);
+    await tester.tap(find.text('Homework  ?'));
+    await tester.pumpAndSettle();
+    expect(find.text('Homework builder is coming soon'), findsOneWidget);
+    final screen = tester.widget<HomeworkScreen>(find.byType(HomeworkScreen));
+    expect(screen.lessonId, 'weekly_saturday');
+    expect(screen.lessonTitle, 'Past Simple');
   });
 }
