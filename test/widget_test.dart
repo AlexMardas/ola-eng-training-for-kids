@@ -6,6 +6,40 @@ import 'package:homeworkforkidsola/lesson_schedule.dart';
 import 'package:homeworkforkidsola/lesson_history.dart';
 
 void main() {
+  testWidgets('Desktop lesson edit opens a name and date editor for admin', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1200, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final lesson = {
+      'scheduledAt': Timestamp.fromDate(
+        DateTime.now().add(const Duration(days: 3)),
+      ),
+      'title': 'Past Simple',
+    };
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: DesktopHome(
+            name: 'Admin',
+            isTeacher: false,
+            isAdmin: true,
+            lessons: [ScheduledLesson(id: 'lesson-1', data: lesson)],
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Edit'));
+    await tester.pumpAndSettle();
+    expect(find.text('Edit lesson'), findsOneWidget);
+    expect(find.widgetWithText(TextField, 'Past Simple'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), '   ');
+    await tester.tap(find.text('Save'));
+    await tester.pump();
+    expect(find.text('Enter a lesson name.'), findsOneWidget);
+  });
   testWidgets('Only a teacher sees date editing on a future lesson', (
     tester,
   ) async {

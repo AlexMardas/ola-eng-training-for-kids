@@ -78,9 +78,10 @@ function authorize(request) {
 
 exports.rescheduleLesson = onCall({region: REGION, maxInstances: 3}, async (request) => {
   if (!request.auth) throw new HttpsError('unauthenticated', 'Sign in required.');
-  const {lessonId, scheduledAtMillis} = request.data || {};
+  const {lessonId, scheduledAtMillis, title} = request.data || {};
   if (typeof lessonId !== 'string' || !lessonId || lessonId.includes('/') ||
-      !Number.isSafeInteger(scheduledAtMillis) || scheduledAtMillis > 253402300799999) {
+      !Number.isSafeInteger(scheduledAtMillis) || scheduledAtMillis > 253402300799999 ||
+      (title !== undefined && (typeof title !== 'string' || !title.trim() || title.trim().length > 100))) {
     throw new HttpsError('invalid-argument', 'Choose a valid lesson date and time.');
   }
   const profileRef = db.collection('users').doc(request.auth.uid);
@@ -99,6 +100,7 @@ exports.rescheduleLesson = onCall({region: REGION, maxInstances: 3}, async (requ
     if (scheduledAtMillis <= now) throw new HttpsError('invalid-argument', 'Choose a future date and time.');
     const oldEnd = lesson.get('endsAt');
     const updates = {scheduledAt: Timestamp.fromMillis(scheduledAtMillis)};
+    if (title !== undefined) updates.title = title.trim();
     if (oldEnd instanceof Timestamp && oldEnd.toMillis() > oldStart.toMillis()) {
       const endMillis = scheduledAtMillis + oldEnd.toMillis() - oldStart.toMillis();
       if (endMillis > 253402300799999) throw new HttpsError('invalid-argument', 'Lesson end is out of range.');

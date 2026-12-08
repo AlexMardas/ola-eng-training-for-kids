@@ -1203,13 +1203,38 @@ class _WebLessonCard extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              '$day${lessonDate(lesson)}  •  ${lessonTime(lesson)}',
-              style: const TextStyle(
-                color: blue,
-                fontSize: 12,
-                fontWeight: FontWeight.bold,
-              ),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    '$day${lessonDate(lesson)}  •  ${lessonTime(lesson)}',
+                    style: const TextStyle(
+                      color: blue,
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+                if (isTeacher &&
+                    lesson['scheduledAt'] is Timestamp &&
+                    (lesson['scheduledAt'] as Timestamp).toDate().isAfter(
+                      DateTime.now(),
+                    ))
+                  TextButton(
+                    onPressed: () => _openLessonEditor(
+                      context,
+                      lessonId,
+                      lesson,
+                      editTitle: true,
+                    ),
+                    style: TextButton.styleFrom(
+                      foregroundColor: blue,
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      minimumSize: const Size(44, 36),
+                    ),
+                    child: const Text('Edit'),
+                  ),
+              ],
             ),
             const SizedBox(height: 22),
             Text(
@@ -1238,12 +1263,6 @@ class _WebLessonCard extends StatelessWidget {
                   child: const Text('View materials'),
                 ),
                 _homeworkButton(context, lessonId, lesson, canManageHomework),
-                if (isTeacher &&
-                    lesson['scheduledAt'] is Timestamp &&
-                    (lesson['scheduledAt'] as Timestamp).toDate().isAfter(
-                      DateTime.now(),
-                    ))
-                  _rescheduleButton(context, lessonId, lesson),
               ],
             ),
           ],
@@ -1281,31 +1300,44 @@ Widget _rescheduleButton(
   String lessonId,
   Map<String, dynamic> lesson,
 ) => OutlinedButton.icon(
-  onPressed: () => showDialog<void>(
+  onPressed: () => _openLessonEditor(context, lessonId, lesson),
+  icon: const Icon(Icons.edit_calendar_outlined, size: 18),
+  label: const Text('Edit date & time'),
+);
+
+void _openLessonEditor(
+  BuildContext context,
+  String lessonId,
+  Map<String, dynamic> lesson, {
+  bool editTitle = false,
+}) {
+  showDialog<void>(
     context: context,
     builder: (_) => RescheduleLessonDialog(
       lessonId: lessonId,
       initial: (lesson['scheduledAt'] as Timestamp).toDate().toLocal(),
+      initialTitle: editTitle ? lesson['title'] as String : null,
     ),
-  ),
-  icon: const Icon(Icons.edit_calendar_outlined, size: 18),
-  label: const Text('Edit date & time'),
-);
+  );
+}
 
 class RescheduleLessonDialog extends StatefulWidget {
   const RescheduleLessonDialog({
     super.key,
     required this.lessonId,
     required this.initial,
+    this.initialTitle,
   });
   final String lessonId;
   final DateTime initial;
+  final String? initialTitle;
   @override
   State<RescheduleLessonDialog> createState() => _RescheduleLessonDialogState();
 }
 
 class _RescheduleLessonDialogState extends State<RescheduleLessonDialog> {
   late DateTime selected;
+  late final TextEditingController title;
   bool saving = false;
   String? error;
 
@@ -1313,6 +1345,13 @@ class _RescheduleLessonDialogState extends State<RescheduleLessonDialog> {
   void initState() {
     super.initState();
     selected = widget.initial;
+    title = TextEditingController(text: widget.initialTitle ?? '');
+  }
+
+  @override
+  void dispose() {
+    title.dispose();
+    super.dispose();
   }
 
   Future<void> _pickDate() async {
@@ -1362,6 +1401,10 @@ class _RescheduleLessonDialogState extends State<RescheduleLessonDialog> {
   }
 
   Future<void> _save() async {
+    if (widget.initialTitle != null && title.text.trim().isEmpty) {
+      setState(() => error = 'Enter a lesson name.');
+      return;
+    }
     if (!selected.isAfter(DateTime.now())) {
       setState(() => error = 'Choose a future date and time.');
       return;
@@ -1376,6 +1419,7 @@ class _RescheduleLessonDialogState extends State<RescheduleLessonDialog> {
           .call({
             'lessonId': widget.lessonId,
             'scheduledAtMillis': selected.millisecondsSinceEpoch,
+            if (widget.initialTitle != null) 'title': title.text.trim(),
           });
       if (mounted) Navigator.of(context).pop();
     } on FirebaseFunctionsException catch (e) {
@@ -1395,33 +1439,46 @@ class _RescheduleLessonDialogState extends State<RescheduleLessonDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Edit date & time'),
-    content: Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Text('Choose a future date and time in your local time zone.'),
-        const SizedBox(height: 12),
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          leading: const Icon(Icons.calendar_today_outlined),
-          title: Text(
-            MaterialLocalizations.of(context).formatMediumDate(selected),
+    title: Text(
+      widget.initialTitle != null ? 'Edit lesson' : 'Edit date & time',
+    ),
+    content: SingleChildScrollView(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (widget.initialTitle != null) ...[
+            TextField(
+              controller: title,
+              enabled: !saving,
+              maxLength: 100,
+              decoration: const InputDecoration(labelText: 'Lesson name'),
+            ),
+            const SizedBox(height: 12),
+          ],
+          const Text('Choose a future date and time in your local time zone.'),
+          const SizedBox(height: 12),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.calendar_today_outlined),
+            title: Text(
+              MaterialLocalizations.of(context).formatMediumDate(selected),
+            ),
+            onTap: saving ? null : _pickDate,
           ),
-          onTap: saving ? null : _pickDate,
-        ),
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          leading: const Icon(Icons.access_time),
-          title: Text(
-            MaterialLocalizations.of(context)
-                .formatTimeOfDay(TimeOfDay.fromDateTime(selected)),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.access_time),
+            title: Text(
+              MaterialLocalizations.of(context)
+                  .formatTimeOfDay(TimeOfDay.fromDateTime(selected)),
+            ),
+            onTap: saving ? null : _pickTime,
           ),
-          onTap: saving ? null : _pickTime,
-        ),
-        if (error != null)
-          Text(error!, style: const TextStyle(color: Colors.red)),
-      ],
+          if (error != null)
+            Text(error!, style: const TextStyle(color: Colors.red)),
+        ],
+      ),
     ),
     actions: [
       TextButton(

@@ -12,6 +12,8 @@ test('rescheduling rejects unauthenticated and malformed requests', async () => 
   await assert.rejects(rescheduleLesson.run({data: {}}), {code: 'unauthenticated'});
   await assert.rejects(rescheduleLesson.run({auth: admin, data: {lessonId: '../x', scheduledAtMillis: Date.now() + 100000}}), {code: 'invalid-argument'});
   await assert.rejects(rescheduleLesson.run({auth: admin, data: {lessonId: 'lesson', scheduledAtMillis: 'tomorrow'}}), {code: 'invalid-argument'});
+  await assert.rejects(rescheduleLesson.run({auth: admin, data: {lessonId: 'lesson', scheduledAtMillis: Date.now() + 100000, title: '  '}}), {code: 'invalid-argument'});
+  await assert.rejects(rescheduleLesson.run({auth: admin, data: {lessonId: 'lesson', scheduledAtMillis: Date.now() + 100000, title: 'x'.repeat(101)}}), {code: 'invalid-argument'});
 });
 
 test('only the configured administrator can manage users', async () => {
